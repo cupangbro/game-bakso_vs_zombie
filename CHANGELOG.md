@@ -1,6 +1,20 @@
 # Changelog
 
-## Belum dirilis
+## Giant Troll di P0 — 27 Desember 2026
+- Tambah Giant Troll Grumblok di gelombang medium dan berat, atas masukan playtest Rian. Hantamannya didahului aba-aba dan mengenai area.
+- Perbaikan dari review: kepalan terangkat sejak awal aba-aba, garis batas hantaman sama dengan radius damage, dan label troll tidak lagi menutupi nama pemain atau angka damage.
+- Gelombang ketiga menjadi 10 zombie dan satu troll (total HP 2.500), dari sebelumnya 18 zombie. Dengan 18 zombie dan troll, 10 penonton gratis kadang kalah di gelombang ini.
+
+## Balancing Duo Kakek — 27 Desember 2026
+- Uji batas damage kakek 15% HP gelombang dan 50 damage per lemparan, dari sebelumnya 30% dan 100. Angka ini usulan Codex dan masih menunggu persetujuan Rian.
+- Perbaiki uji performa yang mengabaikan `--resolution`, sehingga gambar dirender lebih kecil dari 1080×1920.
+
+## Prototipe P0 — 27 Desember 2026
+- Tambah prototipe lokal Godot 4 di `game/`: simulator event, antrean, prajurit, zombie, Duo Kakek, tembok, siklus runtuh dan bangun kembali, serta uji otomatis.
+- Perbaikan dari review: status antrean dipisah dari ucapan gift, gift menjalankan animasi mutasi kosmetik, HUD memisahkan cadangan like dari kredit berikutnya, dan jendela dibuka tegak 9:16.
+- Asumsi yang belum disetujui tercatat di `game/README.md`. GDD v0.4 tidak berubah.
+
+## Konsep visual P0 — 27 Desember 2026
 - Tetapkan Kampung Nusantara sebagai identitas dunia dan [Duo Kakek konsep A Jawa–Papua](docs/concepts/duo-kakek-a-jawa-papua.png) sebagai acuan visual V02 dan V03 untuk P0. Brontol berlatar Yogyakarta dan Jebrag berlatar Jayapura.
 - Rian memilih [konsep A — Pak Bakso Klasik dan gerobaknya](docs/concepts/pak-bakso-a.png) sebagai acuan visual V01 untuk P0.
 

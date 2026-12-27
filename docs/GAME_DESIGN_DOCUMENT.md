@@ -27,7 +27,7 @@ Membangun game interaktif untuk TikTok LIVE yang mampu membuat penonton menjadi 
 | Gift memicu jenis bakso dan bentuk mutasi lebih spesial, dengan peningkatan kekuatan sesuai tier | Disepakati sebagai konsep; penggunaan di LIVE menunggu verifikasi kebijakan |
 | Dua kakek berada di tembok, kekal, tak dapat diserang zombie, melempar barang acak berdasarkan like | Disepakati |
 | 5 like = 1 kredit lemparan ekuivalen (25 damage); 4 hit dasar mengalahkan zombie terlemah. Batching visual saat lonjakan | Disepakati |
-| Damage Duo Kakek dari like dibatasi per gelombang agar prajurit penonton tetap menentukan (§6) | Disepakati (v0.4); angka 30% masih usulan |
+| Damage Duo Kakek dari like dibatasi per gelombang agar prajurit penonton tetap menentukan (§6) | Disepakati (v0.4); angka 15% masih usulan |
 | Zombie/troll menyerang dan bisa menghancurkan kampung ketika pertahanan kalah | Disepakati |
 | Kesulitan tidak diturunkan saat penonton berkurang; kampung boleh runtuh, lalu dibangun kembali dari level 1 (§8, §9) | Disepakati (v0.4) |
 | Tembok memiliki HP dan pulih sendiri secara bertahap (§7A) | Disepakati (v0.4); angka masih usulan |
@@ -114,9 +114,9 @@ Kakek Brontol dan Kakek Jebrag tetap NPC kekal di atas tembok, tidak pernah menj
 - Jika musuh tidak tersedia, simpan kredit sebagai cadangan. Tidak menampilkan damage fiktif.
 - Contoh: 13 like = 2 kredit (50 potential damage), sisa 3 like; 7 like berikutnya menghasilkan 2 kredit tambahan (50).
 - Aliran 100 like/detik = 20 kredit; dua lemparan x10 masing-masing membawa 250 damage. 1000 like/detik = 200 kredit; dua lemparan x100 masing-masing membawa 2500 damage, dengan anggapan target/kapasitas tersedia.
-- **Batas per gelombang (v0.4):** total damage aktual kedua kakek paling banyak 30% dari total HP musuh dalam gelombang itu, termasuk boss. Batas dihitung sekali saat gelombang mulai. Contoh level 1: total HP 1.000, batas kakek 300 damage, setara 12 lemparan dasar atau 60 like. Prinsip batas disepakati; angka 30% usulan untuk diuji. Rasio 5 like = 25 damage potensial tidak berubah.
+- **Batas per gelombang (v0.4):** total damage aktual kedua kakek paling banyak 15% dari total HP musuh dalam gelombang itu, termasuk boss. Batas dihitung sekali saat gelombang mulai. Contoh level 1: total HP 1.000, batas kakek 150 damage, setara 6 lemparan dasar atau 30 like. Satu lemparan membawa paling banyak 50 damage. Prinsip batas disepakati; angka 15% dan 50 adalah usulan yang sedang diuji (sebelumnya 30% dan 100). Rasio 5 like = 25 damage potensial tidak berubah.
 - Saat batas tercapai, kakek berhenti melempar dan bergaya menyemangati sampai gelombang berikutnya. Like tetap dihitung dan masuk cadangan; HUD menjelaskan bahwa tenaga kakek disimpan.
-- Agar tidak menjadikan satu projectile menghapus seluruh wave mendadak, gunakan juga cap damage aktual per slot sesuai threat budget. Kelebihan tetap tercatat dalam reserve, bukan dibuang. Saat wave berakhir, konversi reserve yang tersisa secara transparan menjadi resource repair/rebuild komunitas dengan rate dan batas yang ditentukan di playtest; tidak perlu meminta like tambahan. Aturan expiry jika ada harus ditampilkan. Cap per slot dan rate konversi ke perbaikan belum disepakati.
+- Agar tidak menjadikan satu projectile menghapus seluruh wave mendadak, gunakan juga cap damage aktual per slot sesuai threat budget. Kelebihan tetap tercatat dalam reserve, bukan dibuang. Saat wave berakhir, konversi reserve yang tersisa secara transparan menjadi resource repair/rebuild komunitas dengan rate dan batas yang ditentukan di playtest; tidak perlu meminta like tambahan. Aturan expiry jika ada harus ditampilkan. Angka cap per slot (usulan 50) dan rate konversi ke perbaikan belum disepakati.
 - Overkill: gunakan damage aktual yang diperlukan target. Sisa damage dialihkan sebagai splash ke target yang sah, atau kembali ke cadangan sebagai damage points (bukan mengembalikan kredit bulat sehingga mengurangi/menambah nilai). Hindari accidental double credit.
 - HUD: like diterima, kredit/sisa 0–4, damage reserve, efek xN, angka damage aktual per zombie (contoh -100, -75), dan indikator repair bila dialihkan. Gunakan agregasi floating combat text pada kelompok musuh agar tidak clutter.
 - Efek kosmetik dibedakan menurut charge: 25 normal; 50–249 trail; 250–999 shockwave; 1000–4999 area; 5000+ efek komedi besar. Semua animasi aman, no gore.
@@ -133,7 +133,7 @@ on_valid_like_delta(delta, event_id):
   accepted_likes += delta
 
 on_wave_start(wave):
-  wave_like_budget = floor(wave.total_enemy_hp * 30 / 100)
+  wave_like_budget = floor(wave.total_enemy_hp * 15 / 100)
 
 on_throw_slot(every 500ms):
   if valid_targets_empty or reserve_damage < 25: return
@@ -161,7 +161,7 @@ Catatan: `packet` dapat mencakup residual poin agar tidak hilang, tetapi jangan 
 | 500 | 100 | 2 | 1250 | 2500 |
 | 1000 | 200 | 2 | 2500 | 5000 |
 
-Ilustrasi angka berasumsi event yang diterima stabil, target tersedia, serta cap slot dan batas 30% per gelombang belum tercapai. Burst 100.000 like = 20.000 kredit atau 500.000 potential damage, tetapi tidak berarti semuanya langsung diberikan dalam satu wave; tampilkan reserve/transfer supaya manfaat tidak hilang.
+Ilustrasi angka berasumsi event yang diterima stabil, target tersedia, serta cap slot dan batas 15% per gelombang belum tercapai. Burst 100.000 like = 20.000 kredit atau 500.000 potential damage, tetapi tidak berarti semuanya langsung diberikan dalam satu wave; tampilkan reserve/transfer supaya manfaat tidak hilang.
 
 
 ## 7. Zombie, troll dan siklus serangan
@@ -196,6 +196,8 @@ Disepakati: tembok memiliki HP dan pulih sendiri secara bertahap. Semua angka di
 | Tameng | 4 |
 | Gembul | 12 |
 | Giant Troll Grumblok | 20 |
+
+Usulan hantaman troll: setiap 3 detik, setelah aba-aba 0,9 detik, semua prajurit dalam jangkauan kehilangan 20 HP dan tembok kehilangan 60 HP.
 
 Contoh hitungan: 10 Cungkring yang semuanya menyerang tembok tanpa perlawanan memberi 20 damage per detik, sehingga tembok level 1 runtuh dalam 50 detik. Damage musuh ke prajurit masih terbuka.
 
@@ -435,7 +437,7 @@ Jangan mengirim pendaftaran tanpa persetujuan pengguna. Siapkan demo video 30–
 
 Gunakan Godot 4 dan GDScript. Sediakan tombol simulator lokal untuk komentar, like dan gift sintetis. Tampilkan nama dan teks sintetis yang aman di layar vertikal 9:16. Gunakan beberapa efek suara dasar untuk lemparan dan benturan. Setiap kali aplikasi dibuka, mulai sesi baru dari level 1.
 
-Jalankan tiga gelombang tetap lalu satu gelombang berat untuk menguji keruntuhan. Gunakan satu jenis zombie. Atur komposisi gelombang secara manual agar skenario dapat diulang. Uji kemenangan dengan pasukan gratis serta kekalahan saat pertahanan kewalahan.
+Jalankan tiga gelombang tetap lalu satu gelombang berat untuk menguji keruntuhan. Gunakan satu jenis zombie biasa dan Giant Troll Grumblok. Troll ditambahkan atas masukan playtest Rian pada 27 Desember 2026: satu di gelombang ketiga (medium) dan minimal satu di gelombang berat. Atur komposisi gelombang secara manual agar skenario dapat diulang. Uji kemenangan dengan pasukan gratis serta kekalahan saat pertahanan kewalahan.
 
 **Uji wajib P0**
 - Komentar valid menciptakan tepat satu avatar user; duplikat event tidak membuat avatar tambahan.
@@ -652,7 +654,7 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 
 - [ ] Godot scene P0 berjalan dengan event simulator; build di hardware yang tersedia, tanpa TikTok LIVE sebenar.
 - [ ] **Uji tampilan dan performa.** Jalankan 30 prajurit melawan 30 zombie bersamaan di 9:16. Catat FPS dan periksa keterbacaan nama, HP tembok, antrean dan angka damage.
-- [ ] **Uji hitungan like.** Kirim 100.000 like sintetis sebagai satu event pada gelombang dengan total HP 1.000, tanpa cadangan awal. Dengan batas uji 30%, pastikan damage aktual ≤300 dan laju gabungan ≤2 lemparan/detik. Jika 300 diterapkan, cadangan sebelum konversi harus 499.700 dari 500.000 poin potensial. Ulangi ID event yang sama dan pastikan saldo tidak bertambah.
+- [ ] **Uji hitungan like.** Kirim 100.000 like sintetis sebagai satu event pada gelombang dengan total HP 1.000, tanpa cadangan awal. Dengan batas uji 15% dan 50 damage per lemparan, pastikan damage aktual ≤150 dan laju gabungan ≤2 lemparan/detik. Jika 150 diterapkan, cadangan sebelum konversi harus 499.850 dari 500.000 poin potensial. Ulangi ID event yang sama dan pastikan saldo tidak bertambah.
 - [ ] Uji lemparan parsial §6 dengan jatah 10 dan cadangan 25. Cocokkan angka di layar dengan damage aktual dan saldo.
 - [ ] Tembok pulih bertahap hanya setelah 5 detik tanpa serangan, berhenti saat diserang, dan tidak pulih setelah runtuh.
 - [ ] Simulasi penonton turun dari 100 ke 0: kampung dapat runtuh, tukang bakso menunggu sampai tidak ada zombie, lalu permainan kembali ke level 1 tanpa bantuan operator.
@@ -669,7 +671,7 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 - [ ] Putuskan batas buff apabila gugur, aturan refresh/upgrade dari gift berulang, slot cap/repair conversion like, cooldown command, retensi data, aturan boss serta spawn admission. Angka awal semua dapat dituning dan bukan hasil uji.
 
 ### Keputusan terbuka dan peran host
-- [ ] Putuskan damage musuh ke prajurit, kenaikan HP tembok per level, dan kecepatan layanan warung. Uji semua angka §7A dan batas 30%.
+- [ ] Putuskan damage musuh ke prajurit, kenaikan HP tembok per level, dan kecepatan layanan warung. Uji semua angka §7A, batas 15%, dan 50 damage per lemparan.
 - Peran host tidak diubah untuk sementara, sesuai arahan pengguna 27 Desember 2026.
 
 ## Kesimpulan

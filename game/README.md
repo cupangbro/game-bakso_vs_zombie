@@ -1,0 +1,68 @@
+# Prototipe P0
+
+Prototipe lokal Bakso Mutant sesuai GDD §15 dan §24. Dibuat dengan Godot 4.5.1 dan GDScript, memakai event sintetis tanpa koneksi TikTok.
+
+## Menjalankan
+
+1. Pasang Godot 4.5 atau lebih baru, misalnya `brew install --cask godot` di Mac.
+2. Buka Godot, pilih **Import**, lalu pilih `game/project.godot`.
+3. Tekan F5. Atau dari terminal di folder utama repo: `godot --path game`
+
+Klik "+10 penonton" dan "100 like", lalu tunggu zombie datang. Tombol "Penonton otomatis" menjalankan komentar dan like tiruan terus-menerus.
+
+| Tombol | Fungsi |
+|---|---|
+| F1 | Sembunyikan atau tampilkan panel simulator |
+| F2 | Tampilkan FPS |
+| Spasi | Jeda |
+
+## Menguji
+
+Jalankan dari folder utama repo.
+
+```bash
+# Uji aturan (GDD §24), tanpa jendela
+godot --headless --path game --script res://tests/run_tests.gd
+
+# Laporan gelombang runtuh menurut jumlah penonton
+godot --headless --path game --script res://tests/balance_report.gd
+
+# Uji tampilan dan performa 30 prajurit melawan 30 zombie selama 60 detik
+godot --path game --resolution 1080x1920 -- --scenario=30v30 --seconds=60
+
+# Lonjakan 100.000 like dalam satu event, dilihat di layar
+godot --path game -- --scenario=likes100k
+```
+
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `batas` menempatkan Akbar tepat di dalam dan Sari tepat di luar area hantaman troll; hanya HP Akbar yang turun. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
+
+## Susunan kode
+
+| Folder | Isi |
+|---|---|
+| `adapters/` | Simulator event. Adapter LIVE nanti menghasilkan bentuk event yang sama. |
+| `core/` | Aturan permainan. Tidak bergantung pada tampilan. |
+| `view/` | Dunia 3D, HUD, suara, panel simulator. Hanya membaca state. |
+| `tests/` | Uji aturan dan laporan keseimbangan. |
+
+Semua angka ada di `core/config.gd`.
+
+## Asumsi yang belum disetujui
+
+GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
+
+- Cadangan like disimpan ke gelombang berikutnya dan tidak diubah menjadi perbaikan tembok.
+- Damage zombie ke prajurit 5 per detik. Isi gelombang 10, 14, 10, lalu 60 zombie.
+- Giant Troll muncul satu di gelombang 3 (medium) dan satu di gelombang 4 (berat). HP 1.500 dan damage tembok 20 per detik berasal dari GDD. Hantamannya setiap 3 detik mengurangi 20 HP semua prajurit di sekitarnya, setelah aba-aba 0,9 detik.
+- Jika gelombang berat dimenangkan, gelombang berikutnya bertambah 20 zombie dan satu troll sampai kampung runtuh.
+- Gift hanya mengubah penampilan (`GIFT_VISUAL_ONLY`).
+- "Penonton turun" berarti tidak ada komentar dan like baru. Prajurit yang sudah ada tetap bertempur.
+- Satu lemparan kakek maksimal 50 damage dan totalnya maksimal 15% HP gelombang. Kelebihan satu lemparan mengenai zombie di sekitar sasaran. Untuk kembali ke angka lama, ubah `THROW_DAMAGE_CAP` ke 100 dan `WAVE_LIKE_PERCENT` ke 30.
+- Prajurit yang gugur bisa memesan lagi setelah 10 detik.
+- Pelanggan yang belum selesai makan saat kampung runtuh kembali ke antrean.
+
+## Batasan
+
+- Model 3D adalah bentuk dasar sementara dan suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
+- Saringan nama hanya contoh sederhana, belum layak untuk LIVE.
+- Saat 30 lawan 30, sebagian nama disembunyikan agar tidak bertumpuk.
