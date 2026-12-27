@@ -1,6 +1,6 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
+## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|perisai|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
@@ -27,6 +27,7 @@ var _elapsed := 0.0
 var _frame_times: Array[float] = []
 var _shot_taken := false
 var _script_done := false
+var _shield_script: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -92,6 +93,18 @@ func _start_scenario() -> void:
 			for i in 14:
 				sim.submit_event(source.chat(source.new_viewer()))
 			sim.wave_number = 3
+		"perisai":
+			sim.waves_enabled = false
+			for i in 2:
+				var person := source.new_viewer()
+				sim.add_test_soldier(person.user_id, person.name, Vector2(-2.0 + i * 4.0, -3.5))
+			var first := source.like(source.viewer(1), 19)
+			# Detik ke-4 mengirim ulang ID event yang sama; tidak boleh menambah progres.
+			_shield_script = [
+				{"at": 2.0, "event": first}, {"at": 4.0, "event": first},
+				{"at": 6.0, "event": source.like(source.viewer(1), 1)},
+				{"at": 12.0, "event": source.like(source.viewer(1), 50)},
+			]
 		"demo", "runtuh":
 			_auto = _args.scenario == "demo"
 			for i in 12:
@@ -145,6 +158,12 @@ func _scripted_events() -> void:
 			if sim.grandpas_resting():
 				_script_done = true
 				sim.submit_event(source.like(source.viewer(1), 7))
+		"perisai":
+			# Satu zombie untuk tiap prajurit supaya damage yang ditahan terlihat.
+			while sim.zombies.size() < 2:
+				sim.add_zombie(Vector2(randf_range(-3.0, 3.0), -6.0))
+			if not _shield_script.is_empty() and sim.time >= _shield_script[0].at:
+				sim.submit_event(_shield_script.pop_front().event)
 		"gift":
 			if sim.time >= 20.0:
 				_script_done = true
@@ -173,6 +192,7 @@ func _route_fx() -> void:
 			"wall_hit": sfx.play("wall", 0.25)
 			"hit": sfx.play("impact", 0.3)
 			"mutate", "gift_mutate": sfx.play("mutate")
+			"shield": sfx.play("shield")
 			"joined": sfx.play("join")
 			"wave_won": sfx.play("win")
 			"troll": sfx.play("roar")
@@ -192,6 +212,10 @@ func _on_action(action: String) -> void:
 			sim.submit_event(source.like(source.viewer(1), int(action.trim_prefix("like"))))
 		"like100k":
 			sim.submit_event(source.like(source.viewer(1), 100000))
+		"likeA1", "likeA19":
+			sim.submit_event(source.like(source.viewer(1), int(action.trim_prefix("likeA"))))
+		"likeB20":
+			sim.submit_event(source.like(source.viewer(2), 20))
 		"gift":
 			var number := randi_range(1, source.viewer_count()) if source.viewer_count() > 0 else 0
 			sim.submit_event(source.gift(source.viewer(number) if number > 0 else source.new_viewer()))

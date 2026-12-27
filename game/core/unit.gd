@@ -24,6 +24,11 @@ var gift_look := false
 ## Sisa waktu animasi mutasi kosmetik. Tidak mengubah state atau statistik.
 var gift_timer := 0.0
 
+## Like personal menuju perisai berikutnya (GDD §6).
+var shield_likes := 0
+## Tick terakhir yang masih dilindungi perisai.
+var shield_until := -1
+
 
 func is_soldier() -> bool:
 	return state == State.MUTATING or state == State.DEPLOYING or state == State.FIGHTING

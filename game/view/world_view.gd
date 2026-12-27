@@ -29,6 +29,9 @@ var _puff_mesh: SphereMesh
 var _warning_mesh: CylinderMesh
 var _warning_material: StandardMaterial3D
 var _warnings := {}
+var _bubble_mesh: SphereMesh
+var _bubble_material: StandardMaterial3D
+var _bubbles := {}
 var _shake := 0.0
 var _attack_flash := {}
 var _clock := 0.0
@@ -55,6 +58,15 @@ func _build_meshes() -> void:
 	_warning_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_warning_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_puff_mesh = Models.ball(0.35)
+	_bubble_mesh = Models.ball(1.15)
+	_bubble_mesh.radial_segments = 24
+	_bubble_mesh.rings = 12
+	_bubble_material = StandardMaterial3D.new()
+	_bubble_material.albedo_color = Color(0.35, 0.8, 1.0, 0.42)
+	_bubble_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_bubble_material.rim_enabled = true
+	_bubble_material.emission_enabled = true
+	_bubble_material.emission = Color(0.15, 0.4, 0.55)
 
 
 func _build_scene() -> void:
@@ -145,6 +157,8 @@ func handle_fx(item: Dictionary) -> void:
 			_puff(item.pos, Color(0.98, 0.85, 0.7))
 		"mutate":
 			_puff(item.pos, Color(1.0, 0.85, 0.3))
+		"shield":
+			_puff(item.pos, Color(0.55, 0.9, 1.0), 1.4)
 		"gift_mutate":
 			for offset in [Vector2(-0.6, 0), Vector2(0.6, 0), Vector2(0, 0.6)]:
 				_puff(item.pos + offset, Color(1.0, 0.85, 0.3), 1.2)
@@ -187,6 +201,7 @@ func refresh(alpha: float, delta: float) -> void:
 			_unit_nodes.erase(id)
 			_attack_flash.erase(id)
 			_clear_warning(id)
+			_clear_bubble(id)
 	_update_village(delta)
 	_update_effects(delta)
 
@@ -239,6 +254,29 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		node.position.y += sin(progress * PI) * 0.8
 		node.rotation.y += delta * 14.0
 	node.scale = Vector3.ONE * size
+	_update_bubble(unit, node)
+
+
+## Gelembung perisai. Mengecil pada detik terakhir sebagai tanda akan habis.
+func _update_bubble(unit: Unit, node: MeshInstance3D) -> void:
+	var left := sim.shield_ticks_left(unit)
+	if left == 0:
+		_clear_bubble(unit.id)
+		return
+	if not _bubbles.has(unit.id):
+		var ball := _add(_bubble_mesh, Vector3.ZERO)
+		ball.material_override = _bubble_material
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_bubbles[unit.id] = ball
+	var bubble: MeshInstance3D = _bubbles[unit.id]
+	bubble.position = node.position + Vector3.UP * 0.95
+	bubble.scale = Vector3.ONE * (0.75 + 0.25 * minf(1.0, left / 10.0) + sin(_clock * 8.0) * 0.03)
+
+
+func _clear_bubble(id: int) -> void:
+	if _bubbles.has(id):
+		(_bubbles[id] as Node).queue_free()
+		_bubbles.erase(id)
 
 
 ## Aba-aba hantaman: badan condong ke belakang dan lingkaran merah di tanah.

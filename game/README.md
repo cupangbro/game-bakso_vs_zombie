@@ -30,11 +30,14 @@ godot --headless --path game --script res://tests/balance_report.gd
 # Uji tampilan dan performa 30 prajurit melawan 30 zombie selama 60 detik
 godot --path game --resolution 1080x1920 -- --scenario=30v30 --seconds=60
 
+# Perisai personal dengan dua akun sintetis
+godot --path game -- --scenario=perisai --panel
+
 # Lonjakan 100.000 like dalam satu event, dilihat di layar
 godot --path game -- --scenario=likes100k
 ```
 
-Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `perisai` memakai dua akun: Akbar mendapat 19 like pada detik ke-2, event yang sama dikirim ulang pada detik ke-4, like ke-20 datang pada detik ke-6, dan 50 like saat jeda pada detik ke-12. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
 
 ## Susunan kode
 
@@ -58,11 +61,13 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 - Gift hanya mengubah penampilan (`GIFT_VISUAL_ONLY`).
 - "Penonton turun" berarti tidak ada komentar dan like baru. Prajurit yang sudah ada tetap bertempur.
 - Satu lemparan kakek maksimal 50 damage dan totalnya maksimal 15% HP gelombang. Kelebihan satu lemparan mengenai zombie di sekitar sasaran. Untuk kembali ke angka lama, ubah `THROW_DAMAGE_CAP` ke 100 dan `WAVE_LIKE_PERCENT` ke 30.
+- Perisai personal: like hanya mengisi progres setelah prajuritnya bertempur di lapangan. Kelebihan like dalam satu kiriman tidak disimpan untuk perisai berikutnya. Kampung runtuh juga menghapus masa jeda. Semua like tetap masuk cadangan kakek.
 - Prajurit yang gugur bisa memesan lagi setelah 10 detik.
 - Pelanggan yang belum selesai makan saat kampung runtuh kembali ke antrean.
 
 ## Batasan
 
+- Perisai personal hanya untuk simulator. Atribusi like per ID dari TikTok belum diverifikasi (GDD §14A).
 - Model 3D adalah bentuk dasar sementara dan suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
 - Saringan nama hanya contoh sederhana, belum layak untuk LIVE.
 - Saat 30 lawan 30, sebagian nama disembunyikan agar tidak bertumpuk.

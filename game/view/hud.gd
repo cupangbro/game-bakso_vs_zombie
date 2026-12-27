@@ -43,6 +43,8 @@ func handle_fx(item: Dictionary) -> void:
 			_add_feed("%s pesan bakso" % item.name)
 		"gift":
 			_add_feed("Terima kasih, %s!" % item.name)
+		"shield":
+			_add_feed("%s dapat perisai 3 detik!" % item.name)
 		"notice":
 			_add_feed(item.text)
 		"soldier_down":
@@ -117,15 +119,18 @@ func _draw_units() -> void:
 			_bar(Rect2(at.x - 22, at.y + 14, 44, 6), float(zombie.hp) / zombie.max_hp, Color(0.95, 0.35, 0.3))
 	# Yang terdekat ke kamera mendapat nama lebih dulu; nama yang bertumpuk dilewati.
 	var people := sim.soldiers + sim.customers
-	# Pengirim gift yang sedang bermutasi selalu didahulukan.
+	# Pengirim gift yang sedang bermutasi didahulukan, lalu prajurit yang berperisai.
 	people.sort_custom(func(a: Unit, b: Unit) -> bool:
 		if (a.gift_timer > 0.0) != (b.gift_timer > 0.0):
 			return a.gift_timer > 0.0
+		if (sim.shield_ticks_left(a) > 0) != (sim.shield_ticks_left(b) > 0):
+			return sim.shield_ticks_left(a) > 0
 		return a.pos.y > b.pos.y)
 	for unit in people:
 		if unit.is_soldier() and unit.hp < unit.max_hp:
 			var at := _screen(unit, 2.35)
 			_bar(Rect2(at.x - 32, at.y, 64, 9), float(unit.hp) / unit.max_hp, Color(0.35, 0.85, 0.4))
+	var labels: Array[Dictionary] = []
 	for unit in people:
 		var lift := sin((1.0 - unit.gift_timer / Config.MUTATE_TIME) * PI) * 2.2 if unit.gift_timer > 0.0 else 0.0
 		var at := _screen(unit, 2.35 + lift)
@@ -140,6 +145,33 @@ func _draw_units() -> void:
 			taken.append(rect)
 			var color := Color(1.0, 0.87, 0.4) if unit.gift_look else Color.WHITE
 			_outlined(unit.display_name, Vector2(rect.position.x + 5, at.y - 9), 30, color, 9)
+			if unit.state == Unit.State.FIGHTING:
+				labels.append({"unit": unit, "at": Vector2(at.x, rect.position.y)})
+	# Status perisai setelah semua nama, supaya tidak menghalangi nama orang lain.
+	for label in labels:
+		_draw_shield_status(label.unit, label.at, taken)
+
+
+## Satu baris kecil di atas nama: progres like, perisai aktif, atau masa tunggu.
+func _draw_shield_status(unit: Unit, at: Vector2, taken: Array[Rect2]) -> void:
+	var text := "%d/%d like" % [unit.shield_likes, Config.SHIELD_LIKES]
+	var color := Color(0.85, 0.95, 1.0)
+	var font_size := 24
+	var cooldown := sim.shield_cooldown_ticks(unit.user_id)
+	if sim.shield_ticks_left(unit) > 0:
+		text = "Perisai %d dtk" % ceili(sim.shield_ticks_left(unit) * Config.TICK)
+		color = Color(0.45, 0.9, 1.0)
+		font_size = 30
+	elif cooldown > 0:
+		text = "Jeda %d dtk" % ceili(cooldown * Config.TICK)
+		color = Color(0.8, 0.8, 0.8)
+	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var rect := Rect2(at.x - width / 2 - 3, at.y - font_size, width + 6, font_size)
+	for other in taken:
+		if other.intersects(rect):
+			return
+	taken.append(rect)
+	_text_center(text, at - Vector2(0, 4), font_size, color, 8)
 
 
 ## Troll digambar terakhir supaya bar dan namanya tidak tertutup nama prajurit.

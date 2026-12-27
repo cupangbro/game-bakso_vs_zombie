@@ -1,5 +1,9 @@
 # Changelog
 
+## Perisai personal di simulator — 27 Desember 2026
+- Terapkan perisai dari 20 like per pemain sesuai GDD §6, lengkap dengan gelembung, status di atas nama, suara, tombol simulator dan skenario `perisai`.
+- Like tanpa ID pemain diterima untuk Duo Kakek dan tidak mengisi perisai siapa pun.
+
 ## Giant Troll di P0 — 27 Desember 2026
 - Tambah Giant Troll Grumblok di gelombang medium dan berat, atas masukan playtest Rian. Hantamannya didahului aba-aba dan mengenai area.
 - Gelombang ketiga menjadi 10 zombie dan satu troll (total HP 2.500), dari sebelumnya 18 zombie. Dengan 18 zombie dan troll, 10 penonton gratis kadang kalah di gelombang ini.

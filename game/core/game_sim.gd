@@ -55,6 +55,8 @@ var _seen_head := 0
 var _user_units := {}
 var _pending_users := {}
 var _cooldowns := {}
+## ID pemain -> tick saat perisai boleh diisi lagi. Tetap berjalan setelah avatar gugur.
+var _shield_ready := {}
 
 
 func _init(random_seed := 1) -> void:
@@ -69,7 +71,8 @@ func submit_event(event: Dictionary) -> String:
 	var event_id := str(event.get("id", ""))
 	var user_id := str(event.get("user_id", ""))
 	var type := str(event.get("type", ""))
-	if event_id.is_empty() or user_id.is_empty() or type not in ["chat", "like", "gift"]:
+	# Like tanpa ID pemain tetap sah untuk Duo Kakek, tetapi tidak mengisi perisai siapa pun.
+	if event_id.is_empty() or type not in ["chat", "like", "gift"] or (user_id.is_empty() and type != "like"):
 		return "invalid"
 	var raw_count: Variant = event.get("count", 1)
 	if typeof(raw_count) != TYPE_INT or raw_count <= 0 or raw_count > Config.MAX_COUNT_PER_EVENT:
@@ -82,6 +85,7 @@ func submit_event(event: Dictionary) -> String:
 		"like":
 			like_engine.add_likes(raw_count)
 			_emit("like", {"count": raw_count})
+			_charge_shield(user_id, raw_count)
 			return "accepted"
 		"gift":
 			return _on_gift(user_id, safe_name)
@@ -132,6 +136,30 @@ func _on_gift(user_id: String, safe_name: String) -> String:
 			entry.gift_look = true
 			return "accepted"
 	return _join(user_id, safe_name, true)
+
+
+## Dipanggil setelah deduplikasi. Hanya prajurit yang sudah bertempur yang mengisi perisai,
+## supaya perisai tidak habis sebelum sampai di medan. Kelebihan like dalam satu kiriman
+## tidak disimpan untuk perisai berikutnya, tetapi sudah masuk cadangan kakek.
+func _charge_shield(user_id: String, count: int) -> void:
+	var unit := _user_units.get(user_id) as Unit
+	if unit == null or unit.state != Unit.State.FIGHTING or shield_cooldown_ticks(user_id) > 0:
+		return
+	unit.shield_likes += count
+	if unit.shield_likes < Config.SHIELD_LIKES:
+		return
+	unit.shield_likes = 0
+	unit.shield_until = tick_count + Config.SHIELD_TICKS
+	_shield_ready[user_id] = tick_count + Config.SHIELD_COOLDOWN_TICKS
+	_emit("shield", {"unit": unit, "pos": unit.pos, "name": unit.display_name})
+
+
+func shield_ticks_left(unit: Unit) -> int:
+	return maxi(0, unit.shield_until - tick_count)
+
+
+func shield_cooldown_ticks(user_id: String) -> int:
+	return maxi(0, _shield_ready.get(user_id, 0) - tick_count)
 
 
 # --- Kontrol operator ------------------------------------------------------
@@ -549,6 +577,8 @@ func _nearest_soldier(zombie: Unit) -> Unit:
 
 
 func _damage(unit: Unit, amount: int) -> int:
+	if tick_count <= unit.shield_until:
+		return 0
 	var dealt := mini(amount, unit.hp)
 	unit.hp -= dealt
 	return dealt
@@ -697,6 +727,7 @@ func _collapse() -> void:
 	customers.clear()
 	pending = returning + pending
 	_cooldowns.clear()
+	_shield_ready.clear()
 	_set_phase(Phase.COLLAPSED)
 
 

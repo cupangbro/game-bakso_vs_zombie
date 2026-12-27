@@ -14,6 +14,7 @@ func _ready() -> void:
 		"impact": _make(0.18, func(t: float) -> float: return (sin(TAU * (190 - 500 * t) * t) + randf_range(-0.4, 0.4)) * exp(-t * 24) * 0.8),
 		"wall": _make(0.2, func(t: float) -> float: return (sin(TAU * 85 * t) + randf_range(-0.3, 0.3)) * exp(-t * 20) * 0.7),
 		"mutate": _make(0.4, func(t: float) -> float: return sin(TAU * (380 + 900 * t) * t) * (1 - t / 0.4) * 0.35),
+		"shield": _make(0.35, func(t: float) -> float: return (sin(TAU * 990 * t) + sin(TAU * 1485 * t)) * exp(-t * 9) * 0.2),
 		"join": _make(0.14, func(t: float) -> float: return sin(TAU * (660 if t < 0.07 else 880) * t) * exp(-t * 14) * 0.35),
 		"alarm": _make(0.7, func(t: float) -> float: return signf(sin(TAU * (300 if fmod(t, 0.35) < 0.17 else 230) * t)) * 0.18 * (1 - t / 0.7)),
 		"roar": _make(0.9, func(t: float) -> float: return (sin(TAU * (75 + 25 * sin(t * 9)) * t) + randf_range(-0.35, 0.35)) * sin(t / 0.9 * PI) * 0.7),
