@@ -1,0 +1,13 @@
+# Godot
+.godot/
+.import/
+# local build and environment
+build/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+# OS
+.DS_Store
+Thumbs.db

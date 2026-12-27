@@ -1,7 +1,9 @@
 # BAKSO MUTANT: ZOMBIE DEFENSE
 ## Game Design Document (GDD) & Proposal Review Lintas AI
-**Versi:** 0.2 — proposal pengembangan untuk review  
-**Tanggal:** 26 Desember 2026  
+**Versi:** 0.3 — konsolidasi diskusi lanjutan, siap review
+
+**Tanggal:** 27 Desember 2026
+
 **Status:** Pra-produksi; belum ada game, integrasi TikTok, atau balancing yang teruji.  
 **Nama game dan karakter:** sementara, memerlukan pemeriksaan orisinalitas dan merek sebelum peluncuran.
 
@@ -15,7 +17,7 @@ Membangun game interaktif untuk TikTok LIVE yang mampu membuat penonton menjadi 
 
 **Keunikan:** penonton menjelma menjadi pelanggan bakso, kemudian bermutasi menjadi prajurit untuk mempertahankan kampung dari zombie. Duo kakek abadi melakukan serangan komedi berbasis like. Kampung bisa tumbuh, runtuh, dan dibangun kembali; tukang bakso serta gerobaknya selalu selamat.
 
-**Platform:** game desktop/web dengan output siaran vertikal 9:16 untuk TikTok LIVE Studio atau OBS (sesuai akses resmi akun). Penonton cukup menggunakan fitur bawaan TikTok, tanpa instalasi aplikasi tambahan.
+**Platform:** game desktop Godot dengan output siaran vertikal 9:16 untuk TikTok LIVE Studio atau OBS (sesuai akses resmi akun). Penonton cukup menggunakan fitur bawaan TikTok, tanpa instalasi aplikasi tambahan.
 
 ## 2. Kesepakatan desain utama
 
@@ -30,7 +32,11 @@ Membangun game interaktif untuk TikTok LIVE yang mampu membuat penonton menjadi 
 | Level musuh meningkat mengikuti kemampuan pertahanan dan perkembangan permainan | Disepakati |
 | Suara otomatis membacakan komentar dan berterima kasih atas gift | Disepakati dengan kebutuhan moderasi |
 | Semua karakter dan aset harus orisinal atau berlisensi; bukan tiruan karakter yang telah ada | Disepakati |
-| Nama, statistik unit selain rasio lemparan, interval, profesi tambahan, batas teknis, dan teknologi | Usulan; belum final |
+| Godot (MIT, gratis) sebagai engine MVP; rate limiter sejak awal | Disepakati |
+| Gift memicu animasi spesial sekaligus buff tempur, hanya selama sesi LIVE aktif; tidak persisten lintas LIVE | Disepakati sebagai desain; activation gate TikTok tetap berlaku |
+| Dunia dapat dilanjutkan setelah sesi berhenti, tanpa membawa buff gift dari sesi sebelumnya | Rekomendasi teknis untuk memenuhi kebijakan non-persistence |
+| Skalabilitas bertahap: Mini → offload → Studio jika bottleneck GPU/RAM | Strategi diterima; pembelian menunggu benchmark |
+| Nama, statistik selain rasio lemparan, interval, profesi tambahan, batas teknis dan gaya visual akhir | Usulan; belum final |
 
 ## 3. Dunia permainan dan arah visual
 
@@ -85,7 +91,7 @@ Tabel menggantikan angka v0.1; tujuh tingkatan dan identitas bakso tetap. Pemicu
 
 Tier tertinggi 5× HP dan DPS prajurit gratis, bukan 100× HP/150× Attack pada v0.1. Damage total termasuk skill maksimal kira-kira 6× efektivitas DPS dasar pada target netral (60 DPS sustained), bukan 6× per target dalam area. Tier tidak otomatis mendominasi: jangkauan, HP, skill, attack cadence dan positioning berbeda. Contoh: fire burn + damage terukur, Giant Knight area dengan damage dibagi, Naga serangan jarak jauh, Titan petir beberapa sasaran berbagi budget. Uji skill, effective HP dan counter secara terpisah; jangan menambah burst tanpa memperhitungkan budget damage.
 
-Free XP: kontribusi aktif pertempuran, menyelesaikan wave, membantu rebuild; bukan jumlah komentar spam atau pengeluaran. Threshold XP di tabel hanyalah eksperimen; award awal contoh +10 partisipasi wave yang valid, +10 penyelesaian misi, +20 boss. Level komunitas persisten, tier combat sementara saat satu run. Pemain gratis dengan XP yang cukup dapat memilih bakso yang telah dibuka. Mutasi gift tidak mengandung janji barang/jasa, uang, permanensi atau akses eksklusif; hanya opsi reaksi konten/buff dalam siaran apabila diizinkan. Efek gift jangan menurunkan tier, buat duplikat atau stack tak terbatas. Deduplikasi gift ID, streak delta. Rekomendasi buff sementara satu wave atau maksimal 120 detik untuk mode approved; jelaskan durasi. XP gratis dan sumber combat lain tetap tersedia.
+Free XP: kontribusi aktif pertempuran, menyelesaikan wave, membantu rebuild; bukan jumlah komentar spam atau pengeluaran. Threshold XP di tabel hanyalah eksperimen; award awal contoh +10 partisipasi wave yang valid, +10 penyelesaian misi, +20 boss. Level komunitas dan tier yang diperoleh melalui XP gratis persisten; tier ekstra dari gift hanya berlaku selama sesi LIVE aktif yang sama (lihat §19). Pemain gratis dengan XP yang cukup dapat memilih bakso yang telah dibuka. Mutasi gift tidak mengandung janji barang/jasa, uang, permanensi atau akses eksklusif; hanya opsi reaksi konten/buff dalam siaran apabila diizinkan. Efek gift jangan menurunkan tier, buat duplikat atau stack tak terbatas. Deduplikasi gift ID, streak delta. Keputusan desain v0.3 menggantikan usulan satu wave/120 detik: buff bersifat sementara dalam satu sesi LIVE, berakhir paling lambat saat LIVE ditutup atau kampung runtuh; durasi yang lebih pendek jika diperlukan kebijakan platform. Aturan saat karakter gugur masih perlu diputuskan. Jelaskan durasi dan kondisi akhir sebelum reaksi gift diaktifkan. XP gratis dan sumber combat lain tetap tersedia.
 
 Saat belum mendapat konfirmasi: mode default visual-only; nama, animasi bakso, transformasi kostum, parade atau ucapan terima kasih. Statistik combat ditentukan progres gratis. Feature flag server-side memisahkan `GIFT_VISUAL_ONLY`, `GIFT_COMBAT_APPROVED`, serta `GIFT_OFF`. Jangan menyebut gift sebagai pembelian kekuatan. Tidak ada uang, taruhan, loot box berbayar, atau hadiah yang dapat dicairkan.
 
@@ -197,7 +203,7 @@ Siklus kegagalan merupakan cerita, bukan layar Game Over permanen.
 | Vendor, gerobak dan dua kakek | Tetap ada |
 | Event yang masuk saat evakuasi | Aturan antrean/pengakuan jelas, jangan diabaikan diam-diam |
 
-Rekomendasi: tampilkan progres rebirth dan animasi unik, beri kesempatan penonton ikut membangun; jangan meminta gift untuk membuka fase pemulihan. Untuk retensi, buat rekor musim serta rekor sepanjang masa, agar kehancuran bukan kehilangan total. Tentukan bagaimana mutasi sementara saat kampung runtuh berakhir; informasikan efeknya di awal, jangan menjanjikan karakter permanen sebagai imbalan gift.
+Rekomendasi: tampilkan progres rebirth dan animasi unik, beri kesempatan penonton ikut membangun; jangan meminta gift untuk membuka fase pemulihan. Untuk retensi, buat rekor musim serta rekor sepanjang masa, agar kehancuran bukan kehilangan total. Mutasi ekstra dari gift berakhir ketika kampung runtuh; informasikan efeknya di awal, jangan menjanjikan karakter permanen sebagai imbalan gift.
 
 ## 9A. Variasi kebangkitan kampung (ide untuk diskusi)
 
@@ -273,8 +279,8 @@ flowchart TD
 ### Pilihan stack
 | Komponen | Rekomendasi awal | Pertimbangan |
 |---|---|---|
-| Game engine/render | Three.js + React Three Fiber (TypeScript) | Cepat untuk prototipe browser dan capture; uji benchmark ramai |
-| Alternatif | Godot atau Unity | Pertimbangkan bila animasi, physics, navigation dan jumlah agen 3D lebih mudah di engine khusus; cek lisensi/deployment |
+| Game engine/render | Godot 4.x (GDScript; versi stabil dipilih saat implementasi) | Engine desktop 3D, gratis/lisensi MIT; uji renderer dan benchmark ramai |
+| Alternatif | Three.js/Unity, hanya untuk evaluasi jika ada blocker | Tidak mengembangkan dua renderer sekaligus |
 | Aset | Blender, GLB/glTF | Rig/animasi reusable, LOD, texture atlas |
 | Backend | Rust Axum | Authority, event processing, admin API, WebSocket |
 | Persistence | PostgreSQL | State snapshot, profil, progres, audit minimum |
@@ -311,7 +317,7 @@ Apple mengonfirmasi model M6 2026 dengan CPU 12-core, GPU 12-core, unified memor
 - Tier A: 30 pemain + 30 zombie, 60 unit aktif; target 1080×1920@30 dan stream H.264.
 - Tier B: 60+60; Tier C: 100+100. Naik bertahap, bukan menuntut jumlah tak terbatas.
 - Lakukan 30 menit per tier, lalu soak test 2–4 jam dan 8 jam sebelum sesi panjang. Catat FPS median/1% low, frame time 33,3 ms, OBS render/encode lag, memory pressure/swap, GPU/CPU, reconnect, RSS dan TTS latency. Target awal ≥30 FPS stabil, OBS missed frames <1% (target internal, bukan standar TikTok), tidak ada memory pressure merah atau pertumbuhan RAM terus-menerus.
-- Gunakan real-time low-poly, shared rig/mesh/material, atlas 512/1024, instancing untuk musuh/props, max 1 shadow-casting directional light, baked light, pool projectile, fixed-tick simulation; jumlah avatar berlabel dibatasi sesuai layar; tanpa Blender Cycles selama live. Godot dokumentasi optimasi: https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html. Three.js juga layak untuk MVP; pilih setelah benchmark prototipe, jangan memasang beberapa renderer sekaligus.
+- Gunakan real-time low-poly, shared rig/mesh/material, atlas 512/1024, instancing untuk musuh/props, max 1 shadow-casting directional light, baked light, pool projectile, fixed-tick simulation; jumlah avatar berlabel dibatasi sesuai layar; tanpa Blender Cycles selama live. Godot dokumentasi optimasi: https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html. Konsolidasi v0.3: gunakan Godot untuk MVP; benchmark renderer Forward+/Mobile/Compatibility sesuai perangkat dan kualitas. Jangan memasang beberapa engine sekaligus.
 
 ## 14. Kepatuhan TikTok dan hak cipta
 
@@ -423,7 +429,7 @@ Jangan mengirim pendaftaran tanpa persetujuan pengguna. Siapkan demo video 30–
 - Bagaimana menangani like dalam jumlah sangat besar sesuai aturan 5 like/lemparan tanpa antrean tak terbatas?
 - Apakah 2 lemparan/detik cukup, atau perlu model batch yang tetap menjaga rasio dan keterbacaan?
 - Bagaimana sistem spawn, navmesh/flow field dan combat untuk ratusan agen pada hardware target?
-- Web 3D atau Godot/Unity: mana yang paling efektif untuk 9:16 streaming panjang dengan aset Blender? Berikan trade-off dan benchmark plan.
+- Godot sudah dipilih untuk MVP. Bagaimana konfigurasi renderer, scene, MultiMesh, animasi, pooling, dan pemisahan simulasi yang paling efektif untuk 9:16 streaming panjang? Berikan benchmark plan.
 - Bagaimana mempertahankan rekor, progres sesi, dan profil ketika server crash atau kampung hancur?
 - Bagaimana memoderasi TTS dan username pada beban tinggi sambil menjaga respons personal?
 - Bagaimana memvalidasi integrasi TikTok dan mekanisme gift secara resmi? Sebutkan ketidakpastian, jangan mengklaim persetujuan.
@@ -458,8 +464,146 @@ Desain berikut adalah brief untuk model 3D; bukan model siap Blender atau nama y
 
 **Aset visual:** tiga konsep lineup (hero/customer, tujuh mutasi, enam musuh) dibuat sebagai concept art dan disertakan dalam paket review; bukan model rigged, texture sheet, atau aset yang siap pakai. Untuk produksi, gunakan modular rig (pelanggan/prajurit berbagi rig sejauh memungkinkan), model LOD0 dan LOD1, UV atlas, animasi loop dan hit reaction tanpa darah. Buat prop list gerobak, mangkuk, sendok, sandal, gayung, baskom, piring, pagar, gerbang, bunker, serta floating damage text. Semua ilustrasi harus ditinjau konsistensi dan orisinalitasnya.
 
+## 19. Siklus LIVE, persistence, dan gift sementara — keputusan v0.3
+
+**Keputusan pengguna:** animasi spesial untuk pemberi gift tetap dibuat, dan meningkatkan statistik pertempuran ketika mode tersebut diizinkan TikTok. Peningkatan dari gift tidak boleh menjadi hak permanen dan tidak dibawa ke LIVE berikutnya. Ini bukan berarti seluruh game di-reset setiap kali siaran dihentikan.
+
+### Model data dan kondisi akhir
+
+| Data | Stop terencana / LIVE baru | Crash/reconnect dalam sesi LIVE yang sama | Kampung runtuh |
+|---|---|---|---|
+| Level kampung, bangunan, HP tembok, fase/wave/timer | Simpan, kemudian lanjutkan; waktu offline dibekukan | Pulihkan checkpoint + journal | Reset ke level 1 dan rebuild |
+| XP gratis, tier bakso yang dibuka lewat progres gratis, rekor dan prestasi komunitas | Simpan | Pulihkan | Simpan |
+| Avatar aktif, HP dan posisi | Simpan state dasar; spawn kembali jika perlu | Pulihkan sesuai state authority | Reset; dapat bergabung lagi |
+| Tier/buff khusus gift dan statistik tambahannya | Hapus saat sesi berakhir; jangan dipulihkan di sesi baru | Boleh dipulihkan hanya jika identitas sesi masih valid dan mekanisme memang diizinkan; jika ragu hapus buff | Hapus |
+| Bukti event gift dan idempotency key | Retensi minimum untuk dedup/audit, bukan entitlement | Cegah double apply | Retensi minimum; bukan entitlement |
+| Event/like reserve yang sah | Simpan sesuai aturan komunitas yang diumumkan, bukan hak gift | Replay idempotent | Konversi bagian reserve sesuai aturan rebuild §6 |
+
+Contoh: Akbar memiliki tier natural 2 melalui XP gratis, mendapat gift besar (misalnya Orca, nilai/katalog aktual belum divalidasi), mengalami animasi mutasi tier 7 dalam sesi yang sedang berlangsung jika mode approved aktif. Saat LIVE baru, tier natural kembali 2, bukan 7 dan bukan reset seluruh XP ke nol. Tier awal bebas dipilih berdasarkan unlock gratis. Awal sesi menampilkan status yang jelas. Tidak ada janji bahwa nominal tertentu selalu memberikan tier tertentu, terutama sebelum mapping dan approval resmi.
+
+Rumus usulan: effective_tier = max(free_unlocked_tier, active_session_gift_tier). Terapkan ke HP, damage, skill dan animasi sesuai tier. Saat buff dicabut, hitung HP ulang dengan aturan konsisten yang tidak menciptakan full heal/eskalasi HP; usulan clamp current HP terhadap max HP dasar. Jangan memindahkan gift boost ke permanent XP, inventori, kredit redeemable, atau entitlement offline. Apabila karakter gugur sebelum LIVE selesai, aturan apakah buff masih aktif sampai respawn belum final; rekomendasi konservatif: berakhir ketika gugur, kecuali ada keputusan dan approval lain. Jika ada gift pada saat evakuasi, apresiasi visual segera; jangan menjanjikan buff melewati batas sesi atau collapse.
+
+### Session lifecycle dan recovery
+
+- Session manager menggunakan session_id LIVE yang stabil, bukan sekadar proses komputer. State ACTIVE → DRAINING → HIBERNATED → RESUMING. Session baru memiliki namespace buff kosong. Tombol stop LIVE mengakhiri buff, menyelesaikan event yang sudah diakui, commit checkpoint atomic dan menutup koneksi.
+- Authority menyimpan checkpoint setiap 5–10 detik (usulan), write-ahead event/transaction untuk perubahan penting, sequence dan dedup. Checkpoint memuat skema versi dan last processed sequence. Progres natural dan overlay sesi dipisahkan secara eksplisit.
+- Tidak ada simulasi zombie terus berjalan saat offline; damage dan timer dibekukan. Recovery setelah crash memverifikasi status LIVE. Jika koneksi putus, tahan aksi baru atau mode aman; replay hanya event yang sah dan belum diproses.
+- Jangan merancang unattended 24/7. Tidak ditemukan konfirmasi batas durasi maksimum universal atau izin 24/7 untuk akun Indonesia dalam diskusi sebelumnya. Gunakan jadwal sesi terawasi, misalnya beberapa jam per sesi berdasarkan kelayakan akun, dengan host/moderator dan tombol stop. Uji daya tahan aplikasi secara lokal 8–24 jam tidak berarti LIVE tanpa pengawasan diperbolehkan.
+- Mode produksi default tetap GIFT_VISUAL_ONLY atau GIFT_OFF sampai persetujuan spesifik atas GIFT_COMBAT_APPROVED. Non-persistence mengurangi risiko janji hak permanen tetapi bukan otomatis kepatuhan; tidak ada jaminan bebas sanksi. Lihat §14A dan Virtual Items Policy ROW: https://t.tiktok.com/legal/page/row/virtual-items/en.
+
+## 20. Audience surge, rate limiter dan crowd simulation
+
+**Keputusan:** fase awal menggunakan rate limiter dan batas entitas agar mesin tidak crash walaupun viewer melonjak. Jumlah penonton bukan jumlah karakter fisik di layar. 10.000 orang menonton tanpa komentar tidak menimbulkan 10.000 avatar; 10.000 user yang masing-masing mengirim komentar valid dapat memiliki hingga 10.000 identitas/logical records dan antrean, bukan 10.000 model rigged aktif sekaligus.
+
+### MVP initial guardrails (usulan, bukan hasil benchmark)
+
+| Batas | Nilai awal |
+|---|---:|
+| Target video | 1080×1920, 30 FPS |
+| Pelanggan fisik di antrean | 30 |
+| Prajurit fisik aktif | 100 |
+| Zombie fisik aktif | 100 |
+| Total unit visual aktif gabungan | 200 maksimum awal; benchmark mulai 100 |
+| Spawn/render baru | maksimal 5/detik |
+| Lemparan kakek | maksimal 2/detik gabungan |
+| Tick simulasi otoritatif | 10–20 Hz (uji) |
+| Comment command per user | satu avatar aktif; cooldown konfigurabel, usulan 10–30 detik |
+| TTS | 1 voice aktif, antrean terbatas, ringkasan saat surge |
+
+Batas per jenis bukan jaminan semuanya aktif bersamaan; global cap selalu berlaku. Prioritaskan unit dalam pertempuran, hero dan vendor, lalu pelanggan. Gunakan pooling, MultiMesh untuk unit/prop yang cocok, shared meshes/material, LOD, impostor/crowd backdrop, collision layers, navigation grid/flow field dan culling. Nama unit dimunculkan saat fokus, bukan ribuan label bersamaan.
+
+### Alur event dan perlakuan adil
+
+1. Terima event dari sumber sah, normalisasi, moderasi, dedup event ID/streak/delta. Pisahkan input event dari spawn frame. Akui event valid melalui feedback singkat/counter; konfirmasi antrean hanya jika diterima secara nyata.
+2. Satu pelanggan logis per user; komentar berikutnya mengubah command atau antre ulang jika valid. Pending join memakai FIFO per user dengan rotating groups dan bounded queue; no spam advantage. Pelanggan bisa melihat posisi antrean atau estimasi yang jujur; tampilkan nama ketika benar-benar diwakili. Jika penuh, tampilkan status kapasitas dan cara bergabung lagi secara gratis, bukan berpura-pura sudah masuk.
+3. Pisahkan logical simulation dari render. Dalam MVP, status antrean nonaktif bukan unit yang sudah bertempur. Pada tahap lanjut battalion/kelompok logis dapat disimulasikan dengan himpunan anggota dan unit representatif; jaga scoring dan keterbacaan. Jangan memberikan damage pada unit yang tidak berhak hanya karena viewer bertambah.
+4. Like sah diakumulasi sesuai §6; jangan buat objek per like. Burst meningkatkan daya per lemparan dengan clamp dan reserve; tetap 5 like = 25 potential damage; popup actual hit, bukan potential fiktif.
+5. Gift diterima dan dicatat idempotent sesuai aturan platform; jangan diam-diam menghilangkan event yang telah diakui. Efek visual diapresiasi dalam feed/event ringkas jika backlog tinggi; replay/expired session harus transparan dan tidak menciptakan buff persisten. Gunakan antrean in-memory terbatas dengan persistent journal untuk event penting yang sudah diterima. Tidak menjanjikan event yang tidak sampai dari platform.
+6. Admin melihat event/sec, backlog size, oldest event age, rejection/drop by type, spawn/sec, accepted/replayed, TTS lag dan health. Rate limiter harus bisa diubah tanpa rebuild. Jangan melakukan blocking I/O di main render thread.
+
+### Adaptive quality (ambang awal usulan)
+
+| Kondisi terukur | Respons |
+|---|---|
+| 30 FPS stabil + memori aman | Normal; cap awal, 5 spawn/detik |
+| 25–29 FPS atau frame time memburuk | Kurangi partikel, bayangan, label dan LOD; tidak mengurangi damage valid |
+| 20–24 FPS / tekanan memori meningkat | Kurangi spawn (misalnya 2/detik), pause cosmetic events, sederhanakan crowd |
+| Di bawah 20 FPS sustained / memory pressure kritis | Stop spawn baru sementara; terus akui/antre input yang dapat ditangani; fallback scene dan emergency pause bila state terancam |
+| Pulih stabil | Naikkan kualitas/spawn perlahan dengan hysteresis (misalnya 30 s stabil) |
+
+Gunakan rolling frame-time, GPU/CPU, RAM/swap, queue lag, OBS rendering/encoding lag; hindari switching setiap frame. Render LOD tidak mengubah hasil combat. Jika authority juga overload, lakukan backpressure dan controlled pause alih-alih mengurangi damage secara diam-diam. Tes sintetis terpisah: idle, 100/1.000/10.000 identitas, 1.000 event/detik burst, 100.000 like burst, 100–200 unit visual, crash/reconnect dan 8 jam soak. Semua adalah target stress test usulan, bukan kapasitas terbukti. Ukur acceptance serta waktu sampai nama tampil, event yang diproses/gagal, p95 latency, queue drain, 1% low FPS, OBS drops, memory growth dan invariants.
+
+Fase lanjutan: perkembangan warung berdasarkan kapasitas komunitas (gerobak 1–20; warung 21–100; rumah makan 101–500; produksi 501–2.000; pusat kuliner/pabrik 2.001–10.000 logical participant, usulan). Ini bukan komitmen tampilan semua unit, dan bukan fitur wajib MVP. Beri indikator progres serta perayaan untuk setiap batch yang selesai.
+
+## 21. Enam alternatif gaya visual (review, belum dipilih final)
+
+| Opsi | Arah | Kekuatan | Risiko/biaya |
+|---|---|---|---|
+| A | Stylized cartoon tower defense 3D | Ekspresif, siluet kuat, nyaman layar HP | Perlu model/rig dan animasi konsisten |
+| B | Faceted low-poly 3D | Geometri hemat, warna kuat, cepat diproduksi | Ekspresi perlu perhatian |
+| C | Voxel/block 3D | Modular, mudah dibangun ulang kampung | Bentuk bisa terasa kaku |
+| D | Clay miniature | Permukaan matte lembut, diorama khas | Shader/lighting dan detail dapat membebani |
+| E | Hand-painted fantasy 3D | Atmosfer dan tekstur kaya | Waktu tekstur, konsistensi asset |
+| F | Chibi toy 3D | Figur koleksi lucu, mudah dikenali | Waspadai desain yang terlalu mirip IP lain |
+
+Rekomendasi AI untuk diskusi: gabungkan A+B, cartoon ekspresif dengan mesh low-poly teroptimasi; tidak dianggap persetujuan final pengguna. Buat vertical slice karakter yang sama di dua gaya dahulu (vendor, duo kakek, prajurit, Cungkring, troll, satu jalur kampung). Bandingkan visual pada 9:16, keterbacaan username, silhouette, animasi, triangle count, draw calls, frame time dan biaya produksi. Jangan gunakan karakter, UI, level, musik, atau aset dari Plants vs. Zombies, Upin & Ipin atau game/kartun lainnya. Referensi hanya genre dan prinsip keterbacaan.
+
+Konsep visual yang sebelumnya dibuat (terpisah di Library, belum berupa model 3D produksi):
+- Bakso Mutant dalam tiga gaya.png
+- Bakso Mutant: Tiga Gaya Pertahanan Desa.png
+- Jajaran Tujuh Pahlawan Bakso.png
+- Empat Karakter Gerobak Bakso Desa.png
+- Deretan Monster Kocak Penjaga Desa.png
+
+## 22. Audio combat, spatial feedback dan TTS
+
+- Bedakan anticipation/swing (serangan dimulai), projectile travel, impact (hit benar-benar terkonfirmasi authority), block/miss, down/death kartun. Jangan mainkan impact kalau serangan gagal.
+- Pedang: swoosh dan clang; kapak: whoosh berat dan thud; api: whoomp/crackle singkat; palu: stomp/rumble; naga: ember; titan: zap; kakek: flap sandal, plastik gayung, clink sendok/piring, dent baskom. Zombie komedi menggumam, tersandung atau pop; boss telegraph khas sebelum slam; vendor memasak, mangkuk dan sendok, ambience kampung.
+- Setiap weapon/impact punya 3–5 variasi original/berlisensi dan pitch/gain kecil agar tidak monoton. Audio event memuat event_id, server tick, material, target, actual_damage, priority, position. Sinkronkan animasi hit/impact/damage number dengan event yang sama. Damage text menunjukkan nilai aktual setelah mitigation/overkill; paket kakek tunjukkan xN sebagai charge terpisah. Gunakan pooling serta aggregate popup pada crowd. Miss/block dapat memakai label singkat.
+- Godot AudioStreamPlayer/AudioStreamPlayer3D dan audio buses: SFX, Ambience, Music (jika ada), Voice/TTS, UI. Limiter master untuk mencegah clipping; duck SFX/musik saat TTS, jangan hilangkan telegraph boss. Musik hanya original/berlisensi dengan cakupan live dan komersial; jangan meniru soundtrack existing.
+- Budget polyphony awal (konfigurabel): prajurit 12, zombie 6, kakek 2, boss/spesial 4, ambience 4, TTS 1 = 29 voice bersamaan; musik terpisah jika ada. Prioritas boss, TTS, transformasi, impact yang dekat/fokus; agregasi banyak hit dalam window 100–250 ms (usulan). Voice limit bukan batas jumlah aksi combat.
+- Pada trafik normal, komentar valid mendapat template personal dan pemberi gift ucapan terima kasih yang netral; pada surge, ringkas grup, tampilkan feed username aman, hindari membacakan duplikat, jangan mengulang nominal atau membujuk gift. Batasi per user/jenis, TTS timeout, queue age, mute moderator dan fallback text. TTS lokal (mis. Piper dengan voice berlisensi) atau ElevenLabs sebagai opsi setelah uji biaya, latensi dan lisensi suara Indonesia. Jangan meniru karakter/figur publik. Jangan membacakan PII, komentar ofensif, atau link.
+
+## 23. Godot dan rencana scaling hardware
+
+### Engine MVP dan arsitektur
+
+Godot gratis dan open-source dengan lisensi MIT; tidak ada royalty engine untuk penggunaan komersial. Sertakan notice lisensi yang diperlukan saat mendistribusikan game; plugin, model, audio dan font memiliki lisensinya sendiri. Sumber: https://godotengine.org/license/. Gunakan Godot + Blender (glTF/GLB) + Rust Axum bila backend diperlukan + PostgreSQL + WebSocket + OBS. Renderer membaca snapshot/delta authority; simulasikan event dengan adapter lokal sebelum integrasi LIVE yang disetujui. Redis/Kafka tidak wajib MVP. Jangan menjalankan Blender render produksi berat bersama siaran pada mesin 16 GB.
+
+### Pilihan perangkat berdasarkan diskusi terakhir (bukan hasil benchmark game)
+
+| Perangkat | CPU / GPU | Unified RAM / SSD | Implikasi |
+|---|---|---|---|
+| Mac mini M6 basic (satu unit) | 12 / 12 core | 16 / 256 GB | Mulai satu mesin; media engine hardware untuk streaming |
+| Dua Mac mini M6 basic | 24 CPU core agregat; 12 GPU per mesin | 16 GB per mesin, bukan satu RAM 32 GB | Pisahkan backend/TTS/DB/simulator dari renderer; GPU tidak otomatis digabung |
+| Mac Studio M5 Max basic | 18 / 32 core | 36 / 512 GB | Lebih banyak GPU/RAM pada satu renderer; dua video encode engine menurut spesifikasi yang dirujuk sebelumnya |
+
+Spesifikasi merujuk diskusi sebelumnya: https://www.apple.com/id/mac-mini/specs/ dan https://www.apple.com/id/mac-studio/specs/. Verifikasi konfigurasi/harga aktual sebelum membeli. Tidak ada pengukuran FPS aktual Bakso Mutant pada perangkat ini dan jumlah viewer tidak menjamin kebutuhan kapasitas tertentu.
+
+### Strategi scaling dan diagnosis
+
+1. **MVP:** gunakan satu Mini M6 16/256 jika sudah dibeli, atau mulai prototype di MacBook Air M1 16/512 / Lenovo Legion yang sudah ada. Benchmark dengan OBS encoding hardware, visual sederhana dan simulator lokal. Gunakan SSD eksternal untuk aset/log backup bila dibutuhkan, bukan pengganti RAM.
+2. **CPU/event bottleneck:** gunakan homelab Ubuntu yang sudah ada jika mampu, atau second mini sebagai worker. Pisahkan event adapter, normalisasi, PostgreSQL, authority backend dan/atau TTS melalui LAN. Uji CPU/mem/latensi homelab; jangan mengasumsikan cukup. Renderer+OBS tetap satu mesin. Gunakan connection authentication, heartbeat, reconnect, snapshots, schema versioning, backpressure; satu authority untuk mencegah split brain.
+3. **GPU/RAM renderer bottleneck:** jika optimasi Godot dan offload tidak memperbaiki FPS/memory pressure, upgrade ke Mac Studio M5 Max; pemodelan/rendering adegan yang sama tidak otomatis memakai dua GPU mini. Gunakan Mini lama untuk backend/DB/TTS/simulator atau pekerjaan lain, bukan membuang investasi.
+4. **Jika masalahnya encoder/network/connector:** ukur OBS dropped frames (render vs encoding vs network), latency LAN/upstream, dan event adapter reconnect terlebih dahulu. CPU/GPU upgrade tidak memperbaiki semua gangguan jaringan atau kebijakan API.
+5. **Decision gates:** 30 FPS stabil (frame budget 33,3 ms), 1% low, p95 frame time, OBS lag/drop (target internal <1%), no sustained red memory pressure/swap growth, ingest throughput/oldest queue age, p95 event-to-feedback, TTS queue, log disk growth. Uji 30 menit per load tier, kemudian 2–4 jam dan 8 jam soak; catat konfigurasi, assets, kamera, jumlah unit, bitrate/output; ulangi setelah offload sebelum memutuskan pembelian.
+
+Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu renderer. Tidak ada rencana membeli dua mini secara otomatis ketika viewer mencapai 10.000. Semua threshold harus divalidasi dengan prototype; keputusan pembelian tetap pengguna.
+
+## 24. Acceptance criteria tambahan v0.3 dan open decisions
+
+- [ ] Godot scene P0 berjalan dengan event simulator; build di hardware yang tersedia, tanpa TikTok LIVE sebenar.
+- [ ] Burst 10.000 identitas logis dan 1.000 event/s diuji sintetis; bounded queue tidak OOM; global visual cap ditaati, feedback/rejection transparan; no duplicate avatar atau gift.
+- [ ] 20 like sah tetap ekuivalen 100 damage; surge tidak mempercepat animasi melampaui 2 lemparan/detik total; reserve/repair tercatat dan actual damage popup akurat.
+- [ ] Sound swing/hit/miss dan TTS dimoderasi, tidak clipping; polyphony dan latency terbatas saat crowd besar.
+- [ ] Stop LIVE terencana: state kampung/progres gratis dilanjutkan, buff gift tidak hadir pada LIVE berikutnya; crash dalam sesi yang sama tidak menggandakan event. Collapse mereset level dan buff gift.
+- [ ] Visual style A/B dibandingkan dari gameplay 9:16; final choice dan karakter orisinal direview.
+- [ ] Telemetry mendukung diagnosis bottleneck sebelum pembelian mesin tambahan.
+- [ ] Verifikasi resmi izin akses event, gift-to-combat, like-to-damage, TTS, jadwal LIVE serta moderasi sebelum aktivasi publik. Mode risiko rendah tetap default.
+- [ ] Putuskan batas buff apabila gugur, aturan refresh/upgrade dari gift berulang, slot cap/repair conversion like, cooldown command, retensi data, aturan boss serta spawn admission. Angka awal semua dapat dituning dan bukan hasil uji.
+
 ## Kesimpulan
 
 Bakso Mutant memiliki mekanisme pembeda: karakter komunitas yang lahir melalui aktivitas penonton, mutasi melalui bakso, Duo Kakek sebagai pertahanan kolektif, DDS, serta kehancuran dan kebangkitan kampung. Sasaran utamanya adalah membangun pengalaman interaktif yang fun, cepat terbaca, bertahan lintas sesi, orisinal, dan layak dijalankan secara bertanggung jawab.
 
-**Langkah berikut:** review v0.2 bersama AI lain, terutama Adaptive Throw Power, power curve, tema rebirth, benchmark perangkat, dan approval gate; tandai usulan yang diterima atau ditolak; selesaikan aturan balancing dan approval gate; kemudian bangun prototype lokal dan uji gameplay dengan event simulasi sebelum LIVE sungguhan.
+**Langkah berikut:** review v0.3 bersama AI lain, terutama Adaptive Throw Power, pilihan visual, batas spawn, power curve, persistensi sesi, audio, benchmark perangkat, dan approval gate. Tandai keputusan yang diterima/ditolak, buat prototype Godot lokal dengan event simulator, lalu uji gameplay sebelum LIVE sungguhan.
