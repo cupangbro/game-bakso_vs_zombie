@@ -137,7 +137,8 @@ on_wave_start(wave):
 on_throw_slot(every 500ms):
   if valid_targets_empty or reserve_damage < 25: return
   packet = min(reserve_damage, current_wave_slot_budget, wave_like_budget)
-  if packet < 25: return
+  if packet <= 0: return
+  if packet < 25 and packet != wave_like_budget: return
   reserve_damage -= packet
   visualize_throw(packet, next_grandfather, randomized_item)
   applied = distribute_damage_to_valid_targets(packet)
@@ -145,6 +146,8 @@ on_throw_slot(every 500ms):
   wave_like_budget -= applied
   show_actual_combat_numbers(applied)
 ```
+
+**Lemparan terakhir.** Jika cadangan minimal 25 dan jatah gelombang tersisa 1–24 poin, izinkan paket sebesar sisa jatah selama batas per slot mencukupi. Contoh uji dengan cadangan 25 dan jatah 10, target HP ≥10 menerima 10, cadangan menjadi 15 dan jatah menjadi 0. Bila hanya 6 yang mengenai target, cadangan menjadi 19 dan jatah tersisa 4. Tunggu kredit baru sebelum melempar lagi.
 
 Catatan: `packet` dapat mencakup residual poin agar tidak hilang, tetapi jangan melempar bila reserve kurang dari 25 sebelum kredit baru tersedia. Simpan accounting integer atomik; setiap angka harus dapat direkonsiliasi: floor(total like / 5) × 25 = damage diterapkan + reserve + poin yang sudah ditransfer ke resource perbaikan (nilai ekuivalen). Cooldown hanya membatasi animasi, bukan penerimaan event. Race condition, disconnect/replay, overflow counter, dan cap harus diuji. Design tidak menghitung aktivitas palsu, tidak menyalahkan penonton, tidak menekan spam tap.
 
@@ -224,7 +227,7 @@ Siklus kegagalan merupakan cerita, bukan layar Game Over permanen.
 5. **HIDEOUT:** tukang bakso menyelamatkan gerobak ke bunker rahasia. Dua kakek ikut mengungsi. Ketiganya dan gerobak kekal, tidak pernah mati atau dihancurkan.
 6. **ALL_CLEAR:** dimulai hanya ketika tidak ada lagi zombie di kampung. Zombie merusak lalu pergi, usulan 30–60 detik setelah kehancuran, sehingga fase ini selalu tercapai tanpa bergantung pada penonton atau gift. Tukang bakso tetap bersembunyi sampai saat itu.
 7. **REBUILD:** vendor dan kakek keluar (usulan 10 detik); membangun tembok dasar (usulan 30–60 detik); warung dapat tampil selama rebuild, lalu buka layanan lagi dan mulai pertahanan dari level 1. Progres pembangunan bisa dipercepat oleh aktivitas gratis sesuai balancing.
-8. Kembali ke NORMAL. Pastikan seluruh transisi dapat dipulihkan setelah restart aplikasi.
+8. Kembali ke NORMAL. P0 menguji seluruh transisi dalam satu sesi. Pemulihan setelah restart masuk P2.
 
 | Data | Setelah kebangkitan |
 |---|---|
@@ -427,16 +430,25 @@ Jangan mengirim pendaftaran tanpa persetujuan pengguna. Siapkan demo video 30–
 | P3 — Soft launch | Sesi pendek dengan moderator, observasi retensi, balancing, evaluasi keamanan; rollback jika ada masalah |
 | P4 — Live operations | Variasi musuh, season, lebih banyak tier, misi, profesi, leaderboard, perluasan peta; operasional panjang dengan pengawasan |
 
-**Acceptance test wajib prototype:**
+### P0 yang disetujui untuk v0.4
+
+Gunakan Godot 4 dan GDScript. Sediakan tombol simulator lokal untuk komentar, like dan gift sintetis. Tampilkan nama dan teks sintetis yang aman di layar vertikal 9:16. Gunakan beberapa efek suara dasar untuk lemparan dan benturan. Setiap kali aplikasi dibuka, mulai sesi baru dari level 1.
+
+Jalankan tiga gelombang tetap lalu satu gelombang berat untuk menguji keruntuhan. Gunakan satu jenis zombie. Atur komposisi gelombang secara manual agar skenario dapat diulang. Uji kemenangan dengan pasukan gratis serta kekalahan saat pertahanan kewalahan.
+
+**Uji wajib P0**
 - Komentar valid menciptakan tepat satu avatar user; duplikat event tidak membuat avatar tambahan.
 - Avatar menyelesaikan antrean → makan → mutasi → bertempur dengan nama yang aman.
-- 20 like yang benar-benar terhitung menghasilkan 4 kredit/100 damage; pada aliran normal 4 lemparan dasar atau saat burst paket gabungan ekuivalen. Empat hit dasar mengalahkan zombie HP 100; kedua kakek tidak dapat diserang. Uji konservasi damage, sisa like, overkill, reserve, dan replay.
+- 20 like yang benar-benar terhitung menghasilkan 4 kredit/100 damage potensial; pada aliran normal 4 lemparan dasar atau saat burst paket gabungan ekuivalen. Dengan jatah minimal 100, empat hit dasar mengalahkan zombie HP 100; kedua kakek tidak dapat diserang. Uji konservasi damage, sisa like, overkill, reserve, dan replay.
 - Simulasi gift memicu mutasi, tidak menurunkan atau menggandakan buff secara keliru; mode virtual/test terpisah, tidak dianggap gift sungguhan.
 - Wave kuat dapat merusak tembok dan mengakhiri kampung; vendor/gerobak/kakek selamat; kampung kembali ke level 1 secara otomatis.
-- Progres komunitas tetap tersedia setelah rebirth dan restart.
-- DDS hanya menyesuaikan wave berikutnya dan memiliki batas perubahan; kemenangan bisa terjadi dengan pasukan gratis.
-- TTS tidak membaca komentar/username yang diblokir; emergency stop bekerja.
-- Pengujian tanpa penonton, trafik normal, lonjakan besar, disconnect/reconnect dan crash tidak menimbulkan freeze atau penghitungan ganda.
+- Setelah rebuild dalam sesi yang sama, tembok level 1 penuh dan pelanggan baru dapat bergabung. Tutup dan buka aplikasi untuk memeriksa sesi baru.
+- Jalankan dua uji terpisah di §24 untuk tampilan 30 lawan 30 dan lonjakan 100.000 like.
+
+**Ditunda hingga sesudah P0**
+
+- P1 mencakup kesulitan otomatis untuk gelombang berikutnya, TTS dengan moderasi nama dan komentar, kontrol host di dashboard serta audio tempur lengkap.
+- P2 mencakup penyimpanan progres lintas sesi, pemulihan setelah crash, pengujian reconnect, beban 10.000 penonton dan kualitas grafis otomatis. Evaluasi kebutuhan backend Rust dan database setelah prototipe lokal.
 
 **Metrik evaluasi (tanpa target angka yang belum terbukti):** waktu sampai pendaftar melihat avatarnya, waktu antre, latensi event, durasi tonton, persentase kembali pada sesi berikutnya, variasi interaksi organik, win/loss rate per level, waktu rebirth, FPS/CPU/GPU/memori, error/reconnect, jumlah event tertahan dan alert moderasi. Evaluasi dukungan gift agregat sebagai data operasional, bukan mengoptimalkan pengeluaran individu.
 
@@ -624,11 +636,21 @@ Spesifikasi merujuk diskusi sebelumnya: https://www.apple.com/id/mac-mini/specs/
 
 Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu renderer. Tidak ada rencana membeli dua mini secara otomatis ketika viewer mencapai 10.000. Semua threshold harus divalidasi dengan prototype; keputusan pembelian tetap pengguna.
 
-## 24. Acceptance criteria tambahan v0.3 dan open decisions
+## 24. Kriteria penerimaan dan keputusan terbuka
+
+### P0 — simulator lokal v0.4
 
 - [ ] Godot scene P0 berjalan dengan event simulator; build di hardware yang tersedia, tanpa TikTok LIVE sebenar.
+- [ ] **Uji tampilan dan performa.** Jalankan 30 prajurit melawan 30 zombie bersamaan di 9:16. Catat FPS dan periksa keterbacaan nama, HP tembok, antrean dan angka damage.
+- [ ] **Uji hitungan like.** Kirim 100.000 like sintetis sebagai satu event pada gelombang dengan total HP 1.000, tanpa cadangan awal. Dengan batas uji 30%, pastikan damage aktual ≤300 dan laju gabungan ≤2 lemparan/detik. Jika 300 diterapkan, cadangan sebelum konversi harus 499.700 dari 500.000 poin potensial. Ulangi ID event yang sama dan pastikan saldo tidak bertambah.
+- [ ] Uji lemparan parsial §6 dengan jatah 10 dan cadangan 25. Cocokkan angka di layar dengan damage aktual dan saldo.
+- [ ] Tembok pulih bertahap hanya setelah 5 detik tanpa serangan, berhenti saat diserang, dan tidak pulih setelah runtuh.
+- [ ] Simulasi penonton turun dari 100 ke 0: kampung dapat runtuh, tukang bakso menunggu sampai tidak ada zombie, lalu permainan kembali ke level 1 tanpa bantuan operator.
+
+### Setelah P0
+
 - [ ] Burst 10.000 identitas logis dan 1.000 event/s diuji sintetis; bounded queue tidak OOM; global visual cap ditaati, feedback/rejection transparan; no duplicate avatar atau gift.
-- [ ] 20 like sah tetap ekuivalen 100 damage; surge tidak mempercepat animasi melampaui 2 lemparan/detik total; reserve/repair tercatat dan actual damage popup akurat.
+- [ ] 20 like sah memberi 100 damage potensial; surge tidak mempercepat animasi melampaui 2 lemparan/detik total; reserve/repair tercatat dan actual damage popup akurat.
 - [ ] Sound swing/hit/miss dan TTS dimoderasi, tidak clipping; polyphony dan latency terbatas saat crowd besar.
 - [ ] Stop LIVE terencana: state kampung/progres gratis dilanjutkan, buff gift tidak hadir pada LIVE berikutnya; crash dalam sesi yang sama tidak menggandakan event. Collapse mereset level dan buff gift.
 - [ ] Visual style A/B dibandingkan dari gameplay 9:16; final choice dan karakter orisinal direview.
@@ -636,12 +658,7 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 - [ ] Verifikasi resmi izin akses event, gift-to-combat, like-to-damage, TTS, jadwal LIVE serta moderasi sebelum aktivasi publik. Mode risiko rendah tetap default.
 - [ ] Putuskan batas buff apabila gugur, aturan refresh/upgrade dari gift berulang, slot cap/repair conversion like, cooldown command, retensi data, aturan boss serta spawn admission. Angka awal semua dapat dituning dan bukan hasil uji.
 
-### Tambahan v0.4
-
-- [ ] Total damage aktual kakek tidak melewati 30% total HP musuh pada satu gelombang, termasuk saat 100.000 like masuk sekaligus. Kelebihan tetap tercatat di cadangan.
-- [ ] Tembok pulih bertahap hanya setelah 5 detik tanpa serangan, berhenti saat diserang, dan tidak pulih setelah runtuh.
-- [ ] Simulasi penonton turun dari 100 ke 0: kampung dapat runtuh, tukang bakso menunggu sampai tidak ada zombie, lalu permainan kembali ke level 1 tanpa bantuan operator.
-- [ ] Putuskan pemangkasan cakupan P0. Cakupan §15 tetap berlaku sampai ada persetujuan.
+### Keputusan terbuka dan peran host
 - [ ] Putuskan damage musuh ke prajurit, kenaikan HP tembok per level, dan kecepatan layanan warung. Uji semua angka §7A dan batas 30%.
 - Peran host tidak diubah untuk sementara, sesuai arahan pengguna 27 Desember 2026.
 
@@ -649,4 +666,4 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 
 Bakso Mutant memiliki mekanisme pembeda: karakter komunitas yang lahir melalui aktivitas penonton, mutasi melalui bakso, Duo Kakek sebagai pertahanan kolektif, DDS, serta kehancuran dan kebangkitan kampung. Sasaran utamanya adalah membangun pengalaman interaktif yang fun, cepat terbaca, bertahan lintas sesi, orisinal, dan layak dijalankan secara bertanggung jawab.
 
-**Langkah berikut:** putuskan cakupan P0, lalu review v0.4, terutama Adaptive Throw Power, pilihan visual, batas spawn, power curve, persistensi sesi, audio, benchmark perangkat, dan approval gate. Tandai keputusan yang diterima/ditolak, buat prototype Godot lokal dengan event simulator, lalu uji gameplay sebelum LIVE sungguhan.
+**Langkah berikut** — Bangun prototipe lokal sesuai §15 dan jalankan uji P0 di §24. Catat hasil playtest sebelum menetapkan angka balancing.
