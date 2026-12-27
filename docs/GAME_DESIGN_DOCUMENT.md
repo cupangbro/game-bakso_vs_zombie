@@ -1,6 +1,6 @@
 # BAKSO MUTANT: ZOMBIE DEFENSE
 ## Game Design Document (GDD) & Proposal Review Lintas AI
-**Versi:** 0.3 — konsolidasi diskusi lanjutan, siap review
+**Versi:** 0.4 — batas damage like, siklus runtuh saat penonton turun, dan HP tembok
 
 **Tanggal:** 27 Desember 2026
 
@@ -27,7 +27,10 @@ Membangun game interaktif untuk TikTok LIVE yang mampu membuat penonton menjadi 
 | Gift memicu jenis bakso dan bentuk mutasi lebih spesial, dengan peningkatan kekuatan sesuai tier | Disepakati sebagai konsep; penggunaan di LIVE menunggu verifikasi kebijakan |
 | Dua kakek berada di tembok, kekal, tak dapat diserang zombie, melempar barang acak berdasarkan like | Disepakati |
 | 5 like = 1 kredit lemparan ekuivalen (25 damage); 4 hit dasar mengalahkan zombie terlemah. Batching visual saat lonjakan | Disepakati |
+| Damage Duo Kakek dari like dibatasi per gelombang agar prajurit penonton tetap menentukan (§6) | Disepakati (v0.4); angka 30% masih usulan |
 | Zombie/troll menyerang dan bisa menghancurkan kampung ketika pertahanan kalah | Disepakati |
+| Kesulitan tidak diturunkan saat penonton berkurang; kampung boleh runtuh, lalu dibangun kembali dari level 1 (§8, §9) | Disepakati (v0.4) |
+| Tembok memiliki HP dan pulih sendiri secara bertahap (§7A) | Disepakati (v0.4); angka masih usulan |
 | Tukang bakso dan gerobak tidak mati/hancur; mengungsi, kemudian kembali berjualan | Disepakati |
 | Level musuh meningkat mengikuti kemampuan pertahanan dan perkembangan permainan | Disepakati |
 | Suara otomatis membacakan komentar dan berterima kasih atas gift | Disepakati dengan kebutuhan moderasi |
@@ -110,7 +113,9 @@ Kakek Brontol dan Kakek Jebrag tetap NPC kekal di atas tembok, tidak pernah menj
 - Jika musuh tidak tersedia, simpan kredit sebagai cadangan. Tidak menampilkan damage fiktif.
 - Contoh: 13 like = 2 kredit (50 potential damage), sisa 3 like; 7 like berikutnya menghasilkan 2 kredit tambahan (50).
 - Aliran 100 like/detik = 20 kredit; dua lemparan x10 masing-masing membawa 250 damage. 1000 like/detik = 200 kredit; dua lemparan x100 masing-masing membawa 2500 damage, dengan anggapan target/kapasitas tersedia.
-- Agar tidak menjadikan satu projectile menghapus seluruh wave mendadak, gunakan cap damage aktual per slot sesuai threat budget. Kelebihan tetap tercatat dalam reserve, bukan dibuang. Saat wave berakhir, konversi reserve yang tersisa secara transparan menjadi resource repair/rebuild komunitas dengan rate dan batas yang ditentukan di playtest; tidak perlu meminta like tambahan. Aturan expiry jika ada harus ditampilkan. Rincian cap final belum disepakati.
+- **Batas per gelombang (v0.4):** total damage aktual kedua kakek paling banyak 30% dari total HP musuh dalam gelombang itu, termasuk boss. Batas dihitung sekali saat gelombang mulai. Contoh level 1: total HP 1.000, batas kakek 300 damage, setara 12 lemparan dasar atau 60 like. Prinsip batas disepakati; angka 30% usulan untuk diuji. Rasio 5 like = 25 damage potensial tidak berubah.
+- Saat batas tercapai, kakek berhenti melempar dan bergaya menyemangati sampai gelombang berikutnya. Like tetap dihitung dan masuk cadangan; HUD menjelaskan bahwa tenaga kakek disimpan.
+- Agar tidak menjadikan satu projectile menghapus seluruh wave mendadak, gunakan juga cap damage aktual per slot sesuai threat budget. Kelebihan tetap tercatat dalam reserve, bukan dibuang. Saat wave berakhir, konversi reserve yang tersisa secara transparan menjadi resource repair/rebuild komunitas dengan rate dan batas yang ditentukan di playtest; tidak perlu meminta like tambahan. Aturan expiry jika ada harus ditampilkan. Cap per slot dan rate konversi ke perbaikan belum disepakati.
 - Overkill: gunakan damage aktual yang diperlukan target. Sisa damage dialihkan sebagai splash ke target yang sah, atau kembali ke cadangan sebagai damage points (bukan mengembalikan kredit bulat sehingga mengurangi/menambah nilai). Hindari accidental double credit.
 - HUD: like diterima, kredit/sisa 0–4, damage reserve, efek xN, angka damage aktual per zombie (contoh -100, -75), dan indikator repair bila dialihkan. Gunakan agregasi floating combat text pada kelompok musuh agar tidak clutter.
 - Efek kosmetik dibedakan menurut charge: 25 normal; 50–249 trail; 250–999 shockwave; 1000–4999 area; 5000+ efek komedi besar. Semua animasi aman, no gore.
@@ -126,14 +131,18 @@ on_valid_like_delta(delta, event_id):
   remainder = total % 5
   accepted_likes += delta
 
+on_wave_start(wave):
+  wave_like_budget = floor(wave.total_enemy_hp * 30 / 100)
+
 on_throw_slot(every 500ms):
   if valid_targets_empty or reserve_damage < 25: return
-  packet = min(reserve_damage, current_wave_slot_budget)
+  packet = min(reserve_damage, current_wave_slot_budget, wave_like_budget)
   if packet < 25: return
   reserve_damage -= packet
   visualize_throw(packet, next_grandfather, randomized_item)
   applied = distribute_damage_to_valid_targets(packet)
   reserve_damage += packet - applied
+  wave_like_budget -= applied
   show_actual_combat_numbers(applied)
 ```
 
@@ -148,7 +157,7 @@ Catatan: `packet` dapat mencakup residual poin agar tidak hilang, tetapi jangan 
 | 500 | 100 | 2 | 1250 | 2500 |
 | 1000 | 200 | 2 | 2500 | 5000 |
 
-Ilustrasi angka berasumsi event yang diterima stabil, target tersedia, dan cap slot belum tercapai. Burst 100.000 like = 20.000 kredit atau 500.000 potential damage, tetapi tidak berarti semuanya langsung diberikan dalam satu wave; tampilkan reserve/transfer supaya manfaat tidak hilang.
+Ilustrasi angka berasumsi event yang diterima stabil, target tersedia, serta cap slot dan batas 30% per gelombang belum tercapai. Burst 100.000 like = 20.000 kredit atau 500.000 potential damage, tetapi tidak berarti semuanya langsung diberikan dalam satu wave; tampilkan reserve/transfer supaya manfaat tidak hilang.
 
 
 ## 7. Zombie, troll dan siklus serangan
@@ -166,6 +175,28 @@ Contoh jadwal satu siklus: menit 0–3 fase normal; menit 3 serangan kecil; meni
 
 Kemenangan boss menghasilkan perayaan, XP, bahan bangunan virtual, serta kemajuan komunitas. Tidak ada hadiah uang, taruhan, atau undian berdasarkan gift.
 
+## 7A. HP tembok dan pemulihan otomatis (v0.4)
+
+Disepakati: tembok memiliki HP dan pulih sendiri secara bertahap. Semua angka di bagian ini usulan awal dan belum diuji.
+
+- **HP awal:** 1.000 pada level 1. Kenaikan HP per level kampung belum ditentukan.
+- **Pemulihan:** setelah 5 detik tanpa terkena serangan, tembok pulih 1% HP maksimum per detik sampai penuh. Dari hampir habis hingga penuh perlu sekitar 100 detik. Serangan baru menghentikan pemulihan dan mengulang hitungan 5 detik.
+- **Batas pemulihan:** pemulihan gratis dan tidak bergantung pada like atau gift. Saat HP mencapai 0, kampung masuk COLLAPSED dan pemulihan berhenti. Tembok baru dari REBUILD mulai dengan HP penuh.
+- **Tampilan:** bar HP di HUD, retakan bertahap, dan animasi perbaikan kecil ketika pulih.
+
+| Musuh | Damage ke tembok per detik (usulan) |
+|---|---:|
+| Cungkring | 2 |
+| Bakul | 3 |
+| Ngacir | 3 |
+| Tameng | 4 |
+| Gembul | 12 |
+| Giant Troll Grumblok | 20 |
+
+Contoh hitungan: 10 Cungkring yang semuanya menyerang tembok tanpa perlawanan memberi 20 damage per detik, sehingga tembok level 1 runtuh dalam 50 detik. Damage musuh ke prajurit masih terbuka.
+
+**Layanan warung (usulan):** nama penonton tampil di daftar antrean paling lambat 3 detik setelah event diterima game. Warung melayani 5 pelanggan sekaligus setiap 5 detik, sehingga pelanggan ke-100 selesai dilayani sekitar 100 detik jika tempat prajurit masih tersedia. Batas unit §20 tetap berlaku.
+
 ## 8. Dynamic Difficulty Scaling (DDS) — balancing v0.2
 
 Pertahankan risiko runtuh ketika pertahanan aktual kalah. Tingkatkan ancaman setelah performa yang baik, bukan setelah nominal gift tinggi. No engagement timer yang menghukum ketiadaan gift.
@@ -174,6 +205,7 @@ Pertahankan risiko runtuh ketika pertahanan aktual kalah. Tingkatkan ancaman set
 
 - Hitung sustained DPS dari unit aktif, damage/hit dan interval, kontribusi kakek aktual per interval, dan hit probability; effective defense HP/wall, target accessibility, waktu berjalan, kemampuan musuh. Gunakan rolling average dari 2–3 wave supaya tidak bereaksi terhadap satu spike. Jangan menambahkan nominal gift sebagai parameter.
 - Wave director snapshot komposisi saat wave mulai. Tentukan budget dari level dan multiplier. Wave berikutnya: menang <40% time budget dan kerusakan <10%: +20%; menang <70% dan kerusakan <30%: +10%; menang susah: tetap. Bila hancur, level 1 dan multiplier awal. Angka heuristik, bukan hasil playtest.
+- **Penonton berkurang (v0.4, disepakati):** multiplier tidak diturunkan ketika penonton pergi. Pertahanan boleh kalah, lalu siklus §9 berjalan: tukang bakso bersembunyi sampai tidak ada zombie, kemudian membangun kembali dari level 1 dengan multiplier awal. Keruntuhan adalah mekanisme penurunan kesulitan. Narasi tidak boleh menyalahkan penonton atau meminta gift.
 - Target waktu boss 60–90 detik saat build awal; usulan boss base HP 1500 untuk komunitas kecil (gantikan 10.000 fixed di v0.1), naik bertahap dengan effective DPS. Contoh HP 4500 untuk sustainable DPS 60 × 75 s; 9000 untuk DPS 120 × 75 s, sebelum penyesuaian arena dan fase. Terapkan floor level dan batas pertumbuhan antarwave. Jangan menyimpulkan kemenangan dari DPS saja.
 - Boss telegraph serangan, fase shield/break, summon lucu, recovery dan counter gratis. Berikan NPC dasar/tembok yang sanggup menghadapi wave awal dan XP gratis, tanpa menjamin kemenangan otomatis. Jangan membuat game mustahil saat tanpa gift.
 - Simulasi headless: 0 viewer, 5/20/100 gratis, mix tier, 10000 like burst, 100000 like burst; cek time-to-clear, wall loss, DPS, resource carryover dan FPS. Buat target setelah data uji. Batasi entitas terlihat menggunakan pooling; jangan mengubah hasil tempur karena rendering LOD.
@@ -190,12 +222,14 @@ Siklus kegagalan merupakan cerita, bukan layar Game Over permanen.
 3. **CRITICAL:** HP tembok/gerbang kritis, mulai animasi evakuasi.
 4. **COLLAPSED:** zombie menembus pertahanan dan merusak bangunan; pasukan dapat dikalahkan.
 5. **HIDEOUT:** tukang bakso menyelamatkan gerobak ke bunker rahasia. Dua kakek ikut mengungsi. Ketiganya dan gerobak kekal, tidak pernah mati atau dihancurkan.
-6. **ALL_CLEAR:** zombie pergi; usulan 30–60 detik setelah kehancuran. Tidak ditentukan oleh gift.
+6. **ALL_CLEAR:** dimulai hanya ketika tidak ada lagi zombie di kampung. Zombie merusak lalu pergi, usulan 30–60 detik setelah kehancuran, sehingga fase ini selalu tercapai tanpa bergantung pada penonton atau gift. Tukang bakso tetap bersembunyi sampai saat itu.
 7. **REBUILD:** vendor dan kakek keluar (usulan 10 detik); membangun tembok dasar (usulan 30–60 detik); warung dapat tampil selama rebuild, lalu buka layanan lagi dan mulai pertahanan dari level 1. Progres pembangunan bisa dipercepat oleh aktivitas gratis sesuai balancing.
 8. Kembali ke NORMAL. Pastikan seluruh transisi dapat dipulihkan setelah restart aplikasi.
 
 | Data | Setelah kebangkitan |
 |---|---|
+| Multiplier kesulitan | Reset ke nilai awal |
+| HP tembok | Penuh pada nilai level 1 |
 | Level kampung, bangunan, pertahanan | Reset ke dasar |
 | Pasukan aktif dan monster | Reset, penonton dapat bergabung kembali |
 | XP, pencapaian, histori kunjungan | Tetap tersimpan sesuai kebijakan privasi |
@@ -602,8 +636,17 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 - [ ] Verifikasi resmi izin akses event, gift-to-combat, like-to-damage, TTS, jadwal LIVE serta moderasi sebelum aktivasi publik. Mode risiko rendah tetap default.
 - [ ] Putuskan batas buff apabila gugur, aturan refresh/upgrade dari gift berulang, slot cap/repair conversion like, cooldown command, retensi data, aturan boss serta spawn admission. Angka awal semua dapat dituning dan bukan hasil uji.
 
+### Tambahan v0.4
+
+- [ ] Total damage aktual kakek tidak melewati 30% total HP musuh pada satu gelombang, termasuk saat 100.000 like masuk sekaligus. Kelebihan tetap tercatat di cadangan.
+- [ ] Tembok pulih bertahap hanya setelah 5 detik tanpa serangan, berhenti saat diserang, dan tidak pulih setelah runtuh.
+- [ ] Simulasi penonton turun dari 100 ke 0: kampung dapat runtuh, tukang bakso menunggu sampai tidak ada zombie, lalu permainan kembali ke level 1 tanpa bantuan operator.
+- [ ] Putuskan pemangkasan cakupan P0. Cakupan §15 tetap berlaku sampai ada persetujuan.
+- [ ] Putuskan damage musuh ke prajurit, kenaikan HP tembok per level, dan kecepatan layanan warung. Uji semua angka §7A dan batas 30%.
+- Peran host tidak diubah untuk sementara, sesuai arahan pengguna 27 Desember 2026.
+
 ## Kesimpulan
 
 Bakso Mutant memiliki mekanisme pembeda: karakter komunitas yang lahir melalui aktivitas penonton, mutasi melalui bakso, Duo Kakek sebagai pertahanan kolektif, DDS, serta kehancuran dan kebangkitan kampung. Sasaran utamanya adalah membangun pengalaman interaktif yang fun, cepat terbaca, bertahan lintas sesi, orisinal, dan layak dijalankan secara bertanggung jawab.
 
-**Langkah berikut:** review v0.3 bersama AI lain, terutama Adaptive Throw Power, pilihan visual, batas spawn, power curve, persistensi sesi, audio, benchmark perangkat, dan approval gate. Tandai keputusan yang diterima/ditolak, buat prototype Godot lokal dengan event simulator, lalu uji gameplay sebelum LIVE sungguhan.
+**Langkah berikut:** putuskan cakupan P0, lalu review v0.4, terutama Adaptive Throw Power, pilihan visual, batas spawn, power curve, persistensi sesi, audio, benchmark perangkat, dan approval gate. Tandai keputusan yang diterima/ditolak, buat prototype Godot lokal dengan event simulator, lalu uji gameplay sebelum LIVE sungguhan.

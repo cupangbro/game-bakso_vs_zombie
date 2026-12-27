@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4 — 27 Desember 2026
+- Damage Duo Kakek dari like dibatasi per gelombang. Angka awal 30% total HP musuh masih usulan; rasio 5 like = 25 damage potensial tetap.
+- Kesulitan tidak diturunkan saat penonton berkurang. Kampung boleh runtuh, tukang bakso bersembunyi sampai tidak ada zombie, lalu membangun kembali dari level 1.
+- Tembok memiliki HP dan pulih sendiri secara bertahap. Angka HP, pemulihan, damage musuh ke tembok, dan kecepatan layanan warung masih usulan.
+- Peran host tidak diubah untuk sementara. Pemangkasan cakupan P0 masih menunggu keputusan.
+
 ## v0.3 — 27 Desember 2026
 - Konsolidasi keputusan terbaru: Godot MIT sebagai engine MVP; rate limiter, entity cap, adaptive quality dan backpressure.
 - Desain overload 10.000 viewer/identitas logis dengan batas unit visual, FIFO, batching like dan damage yang dapat direkonsiliasi.
