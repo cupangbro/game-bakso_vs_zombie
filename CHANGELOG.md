@@ -5,7 +5,8 @@
 - Gelombang ketiga menjadi 10 zombie dan satu troll (total HP 2.500), dari sebelumnya 18 zombie. Dengan 18 zombie dan troll, 10 penonton gratis kadang kalah di gelombang ini.
 
 ## Balancing Duo Kakek — 27 Desember 2026
-- Uji batas damage kakek 15% HP gelombang dan 50 damage per lemparan, dari sebelumnya 30% dan 100. Angka ini usulan Codex dan masih menunggu persetujuan Rian.
+- Rian menyetujui batas gabungan Duo Kakek sebesar 15% total HP awal gelombang dan maksimal 50 damage aktual per lemparan termasuk splash.
+- Rian menyetujui uji simulator untuk perisai personal. 20 like yang teratribusi ke ID pemain memicu perisai 3 detik bagi prajuritnya dengan cooldown 30 detik.
 - Perbaiki uji performa yang mengabaikan `--resolution`, sehingga gambar dirender lebih kecil dari 1080×1920.
 
 ## Prototipe P0 — 27 Desember 2026
