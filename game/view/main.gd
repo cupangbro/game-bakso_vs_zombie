@@ -47,10 +47,11 @@ func _ready() -> void:
 	_start_scenario()
 
 
-## Memaksa jendela tegak 9:16 yang muat di layar, kecuali ukuran diminta lewat --resolution.
+## Memaksa jendela tegak 9:16 yang muat di layar. Dilewati saat mengukur (--seconds), karena
+## Godot tidak meneruskan --resolution ke skrip dan ukurannya akan tertimpa.
 func _fit_window() -> void:
 	if DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor() \
-			or OS.get_cmdline_args().has("--resolution"):
+			or _args.has("seconds"):
 		return
 	var window := get_window()
 	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
@@ -136,7 +137,7 @@ func _scripted_events() -> void:
 		return
 	match _args.get("scenario", ""):
 		"likes100k":
-			# Like tambahan setelah jatah 300 damage habis.
+			# Like tambahan setelah jatah damage gelombang habis.
 			if sim.grandpas_resting():
 				_script_done = true
 				sim.submit_event(source.like(source.viewer(1), 7))

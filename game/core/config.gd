@@ -10,7 +10,8 @@ const DAMAGE_PER_CREDIT := 25
 const THROW_INTERVAL_TICKS := 5 # 500 ms, total untuk kedua kakek
 const THROW_FLIGHT_TICKS := 4
 const THROW_SPLASH_RADIUS := 3.5
-const WAVE_LIKE_PERCENT := 30
+const WAVE_LIKE_PERCENT := 15 # kandidat uji; sebelumnya 30
+const THROW_DAMAGE_CAP := 50 # kandidat uji; sebelumnya 100
 
 # Gelombang: tiga tetap, lalu gelombang berat yang membesar sampai kampung runtuh
 const WAVES: Array[int] = [10, 14, 18, 60]

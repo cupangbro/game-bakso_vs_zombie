@@ -37,8 +37,6 @@ var soldiers: Array[Unit] = []
 var zombies: Array[Unit] = []
 var pending: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
-## Batas damage satu lemparan. Usulan; GDD belum menetapkan angkanya.
-var slot_cap := 100
 ## Hanya untuk uji performa: gelombang tidak berjalan.
 var waves_enabled := true
 
@@ -518,7 +516,7 @@ func _update_throws() -> void:
 	var target := _front_zombie()
 	if target == null:
 		return
-	var packet := like_engine.take_packet(slot_cap)
+	var packet := like_engine.take_packet(Config.THROW_DAMAGE_CAP)
 	if packet == 0:
 		return
 	_throw_tick = tick_count
