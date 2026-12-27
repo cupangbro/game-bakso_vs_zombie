@@ -1,0 +1,72 @@
+extends RefCounted
+## Semua angka P0 yang bisa diubah saat playtest. Statusnya usulan (GDD §6, §7A, §20)
+## kecuali rasio like: 5 like = 1 kredit = 25 damage potensial.
+
+const TICK := 0.1
+
+# Duo Kakek (GDD §6)
+const LIKES_PER_CREDIT := 5
+const DAMAGE_PER_CREDIT := 25
+const THROW_INTERVAL_TICKS := 5 # 500 ms, total untuk kedua kakek
+const THROW_FLIGHT_TICKS := 4
+const THROW_SPLASH_RADIUS := 3.5
+const WAVE_LIKE_PERCENT := 30
+
+# Gelombang: tiga tetap, lalu gelombang berat yang membesar sampai kampung runtuh
+const WAVES: Array[int] = [10, 14, 18, 60]
+const HEAVY_WAVE_GROWTH := 20
+const FIRST_WAVE_DELAY := 20.0
+const WAVE_REST := 10.0
+const SPAWN_INTERVAL_NORMAL := 1.0
+const SPAWN_INTERVAL_HEAVY := 0.4
+
+# Batas unit (GDD §20)
+const MAX_SOLDIERS := 100
+const MAX_ZOMBIES := 100
+const MAX_VISIBLE_CUSTOMERS := 30
+const MAX_PENDING := 500
+const MAX_ENTRIES_PER_SECOND := 5
+const MAX_REMEMBERED_EVENTS := 20000
+const MAX_COUNT_PER_EVENT := 1000000
+
+# Warung (GDD §7A): 5 pelanggan sekaligus, 5 detik per pelanggan
+const SERVING_SLOTS := 5
+const ORDER_TIME := 1.0
+const EAT_TIME := 4.0
+const MUTATE_TIME := 1.5
+const REJOIN_COOLDOWN := 10.0
+
+# Tempur
+const SOLDIER_HP := 100
+const SOLDIER_DAMAGE := 10
+const SOLDIER_SPEED := 3.0
+const ZOMBIE_HP := 100
+const ZOMBIE_DAMAGE_SOLDIER := 5
+const ZOMBIE_DAMAGE_WALL := 2
+const ZOMBIE_SPEED := 1.3
+const CUSTOMER_SPEED := 3.5
+const ATTACK_INTERVAL := 1.0
+const MELEE_RANGE := 1.5
+const PERSONAL_SPACE := 0.85
+
+# Tembok (GDD §7A)
+const WALL_HP := 1000
+const WALL_REGEN_DELAY := 5.0
+const WALL_REGEN_PERCENT := 1
+const WALL_CRITICAL_PERCENT := 30
+
+# Runtuh dan bangun kembali (GDD §9)
+const EVACUATE_TIME := 8.0
+const RAID_TIME := 30.0
+const ALL_CLEAR_TIME := 5.0
+const REBUILD_TIME := 30.0
+
+# Tata letak: x ke samping, y (Vector2) = kedalaman; zombie datang dari y negatif
+const ARENA_HALF_WIDTH := 5.0
+const SPAWN_Y := -17.0
+const WALL_Y := 0.0
+const GUARD_Y := -3.0
+const CHASE_LIMIT_Y := -6.5
+const ENTRANCE_Y := 13.0
+const GATE := Vector2(0.0, 0.0)
+const CART := Vector2(0.0, 3.6)

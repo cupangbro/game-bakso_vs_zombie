@@ -1,0 +1,24 @@
+extends RefCounted
+## Pelanggan/prajurit atau zombie. Data saja; tampilan membacanya dari luar.
+
+enum State { WALKING_IN, QUEUED, ORDERING, EATING, MUTATING, DEPLOYING, FIGHTING, ZOMBIE_ADVANCING, ZOMBIE_LEAVING }
+
+var id := 0
+var user_id := ""
+var display_name := ""
+var is_zombie := false
+var state := State.QUEUED
+var pos := Vector2.ZERO
+var prev_pos := Vector2.ZERO
+var hp := 0
+var max_hp := 0
+var timer := 0.0
+var attack_timer := 0.0
+var target: RefCounted = null
+var attackers := 0
+var slot := -1
+var gift_look := false
+
+
+func is_soldier() -> bool:
+	return state == State.MUTATING or state == State.DEPLOYING or state == State.FIGHTING
