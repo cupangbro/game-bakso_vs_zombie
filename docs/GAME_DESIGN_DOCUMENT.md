@@ -112,13 +112,12 @@ Kakek Brontol dan Kakek Jebrag tetap NPC kekal di atas tembok, tidak pernah menj
 - Setiap like terhitung segera tercermin pada counter/energy bar; setiap 5 like menambah kredit tanpa bergantung pada frekuensi frame. Beritahu "daya lemparan xN". Tidak menjanjikan setiap like dunia nyata tercatat karena event platform mungkin dibatch/drop.
 - Jika musuh tidak tersedia, simpan kredit sebagai cadangan. Tidak menampilkan damage fiktif.
 - Contoh: 13 like = 2 kredit (50 potential damage), sisa 3 like; 7 like berikutnya menghasilkan 2 kredit tambahan (50).
-- Aliran 100 like/detik = 20 kredit; dua lemparan x10 masing-masing membawa 250 damage. 1000 like/detik = 200 kredit; dua lemparan x100 masing-masing membawa 2500 damage, dengan anggapan target/kapasitas tersedia.
-- **Batas per gelombang (v0.4):** total damage aktual kedua kakek paling banyak 15% dari total HP musuh dalam gelombang itu, termasuk boss. Batas dihitung sekali saat gelombang mulai. Contoh level 1: total HP 1.000, batas kakek 150 damage, setara 6 lemparan dasar atau 30 like. Satu lemparan membawa paling banyak 50 damage. Prinsip batas disepakati; angka 15% dan 50 adalah usulan yang sedang diuji (sebelumnya 30% dan 100). Rasio 5 like = 25 damage potensial tidak berubah.
+- **Batas per gelombang (v0.4):** total damage aktual kedua kakek paling banyak 15% dari total HP musuh dalam gelombang itu, termasuk boss. Batas dihitung sekali saat gelombang mulai. Contoh level 1: total HP 1.000, batas kakek 150 damage, setara 6 lemparan dasar atau 30 like. Satu lemparan membawa paling banyak 50 damage. Rian menyetujui kedua batas untuk playtest P0. Satu lemparan membagikan maksimal 50 damage aktual ke seluruh sasarannya. Rasio 5 like = 25 damage potensial tetap berlaku.
 - Saat batas tercapai, kakek berhenti melempar dan bergaya menyemangati sampai gelombang berikutnya. Like tetap dihitung dan masuk cadangan; HUD menjelaskan bahwa tenaga kakek disimpan.
-- Agar tidak menjadikan satu projectile menghapus seluruh wave mendadak, gunakan juga cap damage aktual per slot sesuai threat budget. Kelebihan tetap tercatat dalam reserve, bukan dibuang. Saat wave berakhir, konversi reserve yang tersisa secara transparan menjadi resource repair/rebuild komunitas dengan rate dan batas yang ditentukan di playtest; tidak perlu meminta like tambahan. Aturan expiry jika ada harus ditampilkan. Angka cap per slot (usulan 50) dan rate konversi ke perbaikan belum disepakati.
+- Agar tidak menjadikan satu projectile menghapus seluruh wave mendadak, gunakan juga cap damage aktual per slot sesuai threat budget. Kelebihan tetap tercatat dalam reserve, bukan dibuang. Saat wave berakhir, konversi reserve yang tersisa secara transparan menjadi resource repair/rebuild komunitas dengan rate dan batas yang ditentukan di playtest; tidak perlu meminta like tambahan. Aturan expiry jika ada harus ditampilkan. Rate dan batas konversi ke perbaikan masih terbuka. Simulator saat ini membawa sisa cadangan ke gelombang berikutnya.
 - Overkill: gunakan damage aktual yang diperlukan target. Sisa damage dialihkan sebagai splash ke target yang sah, atau kembali ke cadangan sebagai damage points (bukan mengembalikan kredit bulat sehingga mengurangi/menambah nilai). Hindari accidental double credit.
-- HUD: like diterima, kredit/sisa 0–4, damage reserve, efek xN, angka damage aktual per zombie (contoh -100, -75), dan indikator repair bila dialihkan. Gunakan agregasi floating combat text pada kelompok musuh agar tidak clutter.
-- Efek kosmetik dibedakan menurut charge: 25 normal; 50–249 trail; 250–999 shockwave; 1000–4999 area; 5000+ efek komedi besar. Semua animasi aman, no gore.
+- HUD: like diterima, kredit/sisa 0–4, damage reserve, efek xN, angka damage aktual per zombie (contoh −50, −25), dan indikator repair bila dialihkan. Gunakan agregasi floating combat text pada kelompok musuh agar tidak clutter.
+- Untuk P0, gunakan efek lemparan biasa pada 25 poin dan efek jejak komedi pada 50 poin. Efek berdasarkan lonjakan like dapat dirancang sesudah P0. Semua animasi aman, no gore.
 - Kakek bersembunyi saat kampung runtuh; selama jeda, reserve tetap terlihat dan berkontribusi secara transparan pada rebuild/gelombang selanjutnya sesuai aturan run.
 - Gunakan mode like real hanya setelah pemeriksaan kebijakan; mode alternatif membebankan aksi dari gameplay/voting gratis yang sah, bukan spam atau auto-click.
 
@@ -136,7 +135,7 @@ on_wave_start(wave):
 
 on_throw_slot(every 500ms):
   if valid_targets_empty or reserve_damage < 25: return
-  packet = min(reserve_damage, current_wave_slot_budget, wave_like_budget)
+  packet = min(reserve_damage, 50, wave_like_budget)
   if packet <= 0: return
   if packet < 25 and packet != wave_like_budget: return
   reserve_damage -= packet
@@ -151,17 +150,13 @@ on_throw_slot(every 500ms):
 
 Catatan: `packet` dapat mencakup residual poin agar tidak hilang, tetapi jangan melempar bila reserve kurang dari 25 sebelum kredit baru tersedia. Simpan accounting integer atomik; setiap angka harus dapat direkonsiliasi: floor(total like / 5) × 25 = damage diterapkan + reserve + poin yang sudah ditransfer ke resource perbaikan (nilai ekuivalen). Cooldown hanya membatasi animasi, bukan penerimaan event. Race condition, disconnect/replay, overflow counter, dan cap harus diuji. Design tidak menghitung aktivitas palsu, tidak menyalahkan penonton, tidak menekan spam tap.
 
-| Aliran like stabil/detik | Kredit/detik | Animasi/detik | Damage per animasi (maks tanpa cap) | Potential damage/detik |
-|---:|---:|---:|---:|---:|
-| 5 | 1 | 1 | 25 | 25 |
-| 10 | 2 | 2 | 25 | 50 |
-| 50 | 10 | 2 | 125 | 250 |
-| 100 | 20 | 2 | 250 | 500 |
-| 500 | 100 | 2 | 1250 | 2500 |
-| 1000 | 200 | 2 | 2500 | 5000 |
+Satu detik dengan 100 like menghasilkan 500 poin potensial. Jika dua slot siap, musuh tersedia dan jatah gelombang cukup, dua lemparan dapat menerapkan paling banyak 100 damage. Sisanya tetap tercatat sebagai cadangan. Pada gelombang dengan total HP musuh 1.000, 100.000 like menghasilkan 500.000 poin potensial dengan batas 150 damage aktual sepanjang gelombang.
 
-Ilustrasi angka berasumsi event yang diterima stabil, target tersedia, serta cap slot dan batas 15% per gelombang belum tercapai. Burst 100.000 like = 20.000 kredit atau 500.000 potential damage, tetapi tidak berarti semuanya langsung diberikan dalam satu wave; tampilkan reserve/transfer supaya manfaat tidak hilang.
+### Perisai dari like per pemain
 
+- Rian menyetujui 20 like sah yang teratribusi ke ID pemain untuk mengaktifkan otomatis perisai pada prajurit aktif milik pemain itu. Perisai menahan damage tempur pada prajurit tersebut selama 3 detik. Cooldown 30 detik dimulai saat perisai aktif. HUD avatar menampilkan progres 0/20, perisai aktif dan waktu cooldown.
+- Aturan awal untuk simulator. Deduplikasi event sebelum memperbarui saldo komunitas maupun progres personal. Batch yang melewati ambang memicu satu perisai. Progres personal dimulai kembali dari 0 sesudah cooldown. Selama cooldown, like tetap masuk cadangan Duo Kakek. ID stabil dipakai untuk menghubungkan event dengan avatar. Avatar yang gugur kehilangan perisai dan progresnya. Cooldown tetap berjalan untuk ID pemain sampai habis agar pemesanan ulang tidak mempercepat aktivasi. Reset sesi atau keruntuhan menghapus status perisai dan progres personal.
+- Gunakan event sintetis terlebih dahulu. Like agregat tanpa atribusi pemain masih dapat diuji untuk Duo Kakek bila sumbernya sah. Aktifkan perisai personal di LIVE setelah verifikasi atribusi ID, jumlah like, dan kelayakan integrasi sesuai §14A. Hitung like yang diterima adapter, sesuai batas pengiriman event platform.
 
 ## 7. Zombie, troll dan siklus serangan
 
@@ -642,7 +637,8 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 
 - [ ] Godot scene P0 berjalan dengan event simulator; build di hardware yang tersedia, tanpa TikTok LIVE sebenar.
 - [ ] **Uji tampilan dan performa.** Jalankan 30 prajurit melawan 30 zombie bersamaan di 9:16. Catat FPS dan periksa keterbacaan nama, HP tembok, antrean dan angka damage.
-- [ ] **Uji hitungan like.** Kirim 100.000 like sintetis sebagai satu event pada gelombang dengan total HP 1.000, tanpa cadangan awal. Dengan batas uji 15% dan 50 damage per lemparan, pastikan damage aktual ≤150 dan laju gabungan ≤2 lemparan/detik. Jika 150 diterapkan, cadangan sebelum konversi harus 499.850 dari 500.000 poin potensial. Ulangi ID event yang sama dan pastikan saldo tidak bertambah.
+- [ ] **Uji hitungan like.** Kirim 100.000 like sintetis sebagai satu event pada gelombang dengan total HP 1.000, tanpa cadangan awal. Dengan batas 15%, pastikan damage aktual ≤150, total tiap lemparan ≤50 termasuk splash, dan laju gabungan ≤2 lemparan/detik. Jika 150 diterapkan, cadangan sebelum konversi harus 499.850 dari 500.000 poin potensial. Ulangi ID event yang sama dan pastikan saldo tidak bertambah.
+- [ ] **Uji perisai personal di simulator.** Dua prajurit dari ID berbeda mulai di 0/20. Untuk pemain A, kirim 19 like lalu kirim ulang ID event yang sama. Pada like ke-20 yang unik, hanya A mendapat perisai. Ukur perlindungan 3 detik dan cooldown 30 detik dari aktivasi. Pastikan damage kembali setelah perisai habis. Uji batch lebih besar dari 20, like saat cooldown, kematian dan pemesanan ulang avatar, serta reset sesi dan keruntuhan. Pastikan saldo komunitas mengikuti setiap like sah sekali dan HUD menunjukkan progres, perisai dan cooldown.
 - [ ] Uji lemparan parsial §6 dengan jatah 10 dan cadangan 25. Cocokkan angka di layar dengan damage aktual dan saldo.
 - [ ] Tembok pulih bertahap hanya setelah 5 detik tanpa serangan, berhenti saat diserang, dan tidak pulih setelah runtuh.
 - [ ] Simulasi penonton turun dari 100 ke 0: kampung dapat runtuh, tukang bakso menunggu sampai tidak ada zombie, lalu permainan kembali ke level 1 tanpa bantuan operator.
@@ -656,10 +652,10 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 - [ ] Visual style A/B dibandingkan dari gameplay 9:16; final choice dan karakter orisinal direview.
 - [ ] Telemetry mendukung diagnosis bottleneck sebelum pembelian mesin tambahan.
 - [ ] Verifikasi resmi izin akses event, gift-to-combat, like-to-damage, TTS, jadwal LIVE serta moderasi sebelum aktivasi publik. Mode risiko rendah tetap default.
-- [ ] Putuskan batas buff apabila gugur, aturan refresh/upgrade dari gift berulang, slot cap/repair conversion like, cooldown command, retensi data, aturan boss serta spawn admission. Angka awal semua dapat dituning dan bukan hasil uji.
+- [ ] Putuskan batas buff apabila gugur, aturan refresh/upgrade dari gift berulang, konversi cadangan like untuk perbaikan, cooldown command, retensi data, aturan boss serta spawn admission. Angka awal semua dapat dituning dan bukan hasil uji.
 
 ### Keputusan terbuka dan peran host
-- [ ] Putuskan damage musuh ke prajurit, kenaikan HP tembok per level, dan kecepatan layanan warung. Uji semua angka §7A, batas 15%, dan 50 damage per lemparan.
+- [ ] Putuskan damage musuh ke prajurit, kenaikan HP tembok per level, dan kecepatan layanan warung. Uji angka §7A dan ukur dampak batas Duo Kakek serta perisai personal terhadap performa pasukan dan HP tembok.
 - Peran host tidak diubah untuk sementara, sesuai arahan pengguna 27 Desember 2026.
 
 ## Kesimpulan
