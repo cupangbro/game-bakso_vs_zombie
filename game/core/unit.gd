@@ -7,6 +7,9 @@ var id := 0
 var user_id := ""
 var display_name := ""
 var is_zombie := false
+var is_troll := false
+## Jarak tambahan karena ukuran tubuh.
+var radius := 0.0
 var state := State.QUEUED
 var pos := Vector2.ZERO
 var prev_pos := Vector2.ZERO

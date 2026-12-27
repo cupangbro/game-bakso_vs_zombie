@@ -301,3 +301,69 @@ func test_caps_hold_under_load() -> void:
 		sim.tick()
 		check(sim.soldiers.size() <= Config.MAX_SOLDIERS and sim.zombies.size() <= Config.MAX_ZOMBIES
 				and sim.customers.size() <= Config.MAX_VISIBLE_CUSTOMERS, "batas unit")
+
+
+func test_troll_appears_in_medium_and_heavy_waves() -> void:
+	for case in [[1, 0], [2, 0], [3, 1], [4, 1], [6, 3]]:
+		var sim := GameSim.new()
+		sim.wave_number = case[0]
+		sim.start_wave_now()
+		var trolls := 0
+		sim.fx.clear()
+		for i in 900:
+			sim.tick()
+			if sim.phase == GameSim.Phase.NORMAL:
+				break
+			for item in sim.fx:
+				if item.type == "troll":
+					trolls += 1
+			sim.fx.clear()
+			sim.wall_hp = Config.WALL_HP
+			for zombie in sim.zombies:
+				zombie.pos.y = minf(zombie.pos.y, -10.0)
+				if not zombie.is_troll or sim.tick_count % 100 == 0:
+					zombie.hp = 0
+		equal(trolls, case[1], "jumlah troll di gelombang %d" % case[0])
+
+
+func test_troll_slam_warns_then_hits_area() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	var troll := sim.add_troll()
+	troll.pos = Vector2(0, -5)
+	var near := sim.add_test_soldier("a", "A", Vector2(1, -4))
+	var other := sim.add_test_soldier("b", "B", Vector2(-1, -4))
+	run(sim, 0.5)
+	check(troll.timer > 0.0, "aba-aba sebelum hantaman")
+	equal(near.hp, 100, "belum ada damage saat aba-aba")
+	run(sim, 0.7)
+	equal([near.hp, other.hp], [80, 80], "hantaman mengenai semua di sekitar")
+
+
+func test_troll_breaks_wall_at_gdd_rate() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	var troll := sim.add_troll()
+	troll.pos = Vector2(0, -2)
+	run(sim, 30)
+	check(sim.wall_hp >= 340 and sim.wall_hp <= 460, "sekitar 20 per detik: %d" % sim.wall_hp)
+
+
+func test_like_budget_includes_troll() -> void:
+	var sim := GameSim.new()
+	sim.wave_number = 3
+	sim.start_wave_now()
+	equal(sim.like_engine.wave_budget, (10 * 100 + 1500) * 15 / 100, "jatah kakek termasuk HP troll")
+
+
+func test_troll_slam_edge() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	var troll := sim.add_troll()
+	troll.pos = Vector2(0, -4)
+	var inside := sim.add_test_soldier("a", "A", Vector2(-Config.TROLL_SLAM_RADIUS + 0.01, -4))
+	var outside := sim.add_test_soldier("b", "B", Vector2(Config.TROLL_SLAM_RADIUS + 0.01, -4))
+	var start := troll.pos
+	run(sim, 1.2)
+	equal(troll.pos, start, "pusat area tidak bergeser selama aba-aba")
+	equal([inside.hp, outside.hp], [80, 100], "hanya prajurit di dalam batas yang kena")

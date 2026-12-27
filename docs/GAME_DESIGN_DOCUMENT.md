@@ -196,6 +196,8 @@ Disepakati: tembok memiliki HP dan pulih sendiri secara bertahap. Semua angka di
 | Gembul | 12 |
 | Giant Troll Grumblok | 20 |
 
+Usulan hantaman troll: setiap 3 detik, setelah aba-aba 0,9 detik, semua prajurit dalam jangkauan kehilangan 20 HP dan tembok kehilangan 60 HP.
+
 Contoh hitungan: 10 Cungkring yang semuanya menyerang tembok tanpa perlawanan memberi 20 damage per detik, sehingga tembok level 1 runtuh dalam 50 detik. Damage musuh ke prajurit masih terbuka.
 
 **Layanan warung (usulan):** nama penonton tampil di daftar antrean paling lambat 3 detik setelah event diterima game. Warung melayani 5 pelanggan sekaligus setiap 5 detik, sehingga pelanggan ke-100 selesai dilayani sekitar 100 detik jika tempat prajurit masih tersedia. Batas unit §20 tetap berlaku.
@@ -434,7 +436,7 @@ Jangan mengirim pendaftaran tanpa persetujuan pengguna. Siapkan demo video 30–
 
 Gunakan Godot 4 dan GDScript. Sediakan tombol simulator lokal untuk komentar, like dan gift sintetis. Tampilkan nama dan teks sintetis yang aman di layar vertikal 9:16. Gunakan beberapa efek suara dasar untuk lemparan dan benturan. Setiap kali aplikasi dibuka, mulai sesi baru dari level 1.
 
-Jalankan tiga gelombang tetap lalu satu gelombang berat untuk menguji keruntuhan. Gunakan satu jenis zombie. Atur komposisi gelombang secara manual agar skenario dapat diulang. Uji kemenangan dengan pasukan gratis serta kekalahan saat pertahanan kewalahan.
+Jalankan tiga gelombang tetap lalu satu gelombang berat untuk menguji keruntuhan. Gunakan satu jenis zombie biasa dan Giant Troll Grumblok. Troll ditambahkan atas masukan playtest Rian pada 27 Desember 2026: satu di gelombang ketiga (medium) dan minimal satu di gelombang berat. Atur komposisi gelombang secara manual agar skenario dapat diulang. Uji kemenangan dengan pasukan gratis serta kekalahan saat pertahanan kewalahan.
 
 **Uji wajib P0**
 - Komentar valid menciptakan tepat satu avatar user; duplikat event tidak membuat avatar tambahan.

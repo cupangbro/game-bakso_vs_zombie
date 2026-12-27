@@ -28,6 +28,7 @@ var phase_time := 0.0
 var wave_number := 1
 var wave_size := 0
 var wave_to_spawn := 0
+var trolls_to_spawn := 0
 var rebirths := 0
 var best_wave := 0
 var kills := 0
@@ -146,6 +147,11 @@ func skip_to_heavy_wave() -> void:
 		_start_wave()
 
 
+func summon_troll() -> void:
+	if is_village_open() and zombies.size() < Config.MAX_ZOMBIES:
+		add_troll()
+
+
 func break_wall() -> void:
 	if is_village_open():
 		_hit_wall(wall_hp)
@@ -219,13 +225,30 @@ func _start_wave() -> void:
 	wave_size = Config.WAVES[mini(wave_number, Config.WAVES.size()) - 1]
 	wave_size += maxi(0, wave_number - Config.WAVES.size()) * Config.HEAVY_WAVE_GROWTH
 	wave_to_spawn = wave_size
+	trolls_to_spawn = Config.TROLLS[mini(wave_number, Config.TROLLS.size()) - 1]
+	trolls_to_spawn += maxi(0, wave_number - Config.TROLLS.size())
 	_spawn_timer = 0.0
-	like_engine.start_wave(wave_size * Config.ZOMBIE_HP)
+	like_engine.start_wave(wave_size * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP)
 	_set_phase(Phase.UNDER_ATTACK)
 
 
+func enemies_left() -> int:
+	return zombies.size() + wave_to_spawn + trolls_to_spawn
+
+
+func wave_label() -> String:
+	return Config.WAVE_LABELS[mini(wave_number, Config.WAVE_LABELS.size()) - 1]
+
+
 func _spawn_zombies(dt: float) -> void:
-	if wave_to_spawn == 0 or zombies.size() >= Config.MAX_ZOMBIES:
+	if zombies.size() >= Config.MAX_ZOMBIES:
+		return
+	# Troll datang setelah separuh gelombang keluar, satu per satu.
+	if trolls_to_spawn > 0 and wave_to_spawn * 2 <= wave_size and not _troll_at_gate():
+		trolls_to_spawn -= 1
+		add_troll()
+		return
+	if wave_to_spawn == 0:
 		return
 	_spawn_timer -= dt
 	if _spawn_timer > 0.0:
@@ -241,6 +264,24 @@ func add_zombie(at: Vector2) -> Unit:
 	zombie.state = Unit.State.ZOMBIE_ADVANCING
 	zombies.append(zombie)
 	return zombie
+
+
+func add_troll() -> Unit:
+	var troll := _new_unit(Vector2(rng.randf_range(-2.5, 2.5), Config.SPAWN_Y), Config.TROLL_HP)
+	troll.is_zombie = true
+	troll.is_troll = true
+	troll.radius = Config.TROLL_RADIUS
+	troll.state = Unit.State.ZOMBIE_ADVANCING
+	zombies.append(troll)
+	_emit("troll", {"unit": troll})
+	return troll
+
+
+func _troll_at_gate() -> bool:
+	for zombie in zombies:
+		if zombie.is_troll and zombie.pos.y < Config.SPAWN_Y + 4.0:
+			return true
+	return false
 
 
 ## Untuk uji performa dan tampilan saja.
@@ -372,14 +413,18 @@ func _separate(units: Array[Unit], dt: float) -> void:
 				continue
 			var gap := a.pos - b.pos
 			var distance := gap.length()
-			if distance >= Config.PERSONAL_SPACE:
+			var space := Config.PERSONAL_SPACE + a.radius + b.radius
+			if distance >= space:
 				continue
 			if distance < 0.01:
 				gap = Vector2(1.0, 0.0)
 				distance = 1.0
-			var push := gap / distance * (Config.PERSONAL_SPACE - distance) * minf(0.5, dt * 3.0)
-			a.pos = _in_field(a.pos + push)
-			b.pos = _in_field(b.pos - push)
+			var push := gap / distance * (space - distance) * minf(0.5, dt * 3.0)
+			# Troll tidak terdorong oleh zombie kecil.
+			if not a.is_troll or b.is_troll:
+				a.pos = _in_field(a.pos + push)
+			if not b.is_troll or a.is_troll:
+				b.pos = _in_field(b.pos - push)
 
 
 func _in_field(at: Vector2) -> Vector2:
@@ -401,15 +446,15 @@ func _fight(unit: Unit, dt: float) -> void:
 		var row := (unit.id / 8) % 4
 		_move(unit, Vector2(-4.2 + (unit.id % 8) * 1.2, Config.GUARD_Y - row * 1.0), Config.SOLDIER_SPEED, dt)
 		return
-	if unit.pos.distance_to(target.pos) > Config.MELEE_RANGE:
+	if unit.pos.distance_to(target.pos) > Config.MELEE_RANGE + target.radius:
 		# Sebar posisi di sekitar sasaran agar nama tidak menumpuk.
 		var angle := float(unit.id % 7) / 7.0 * PI
-		_move(unit, target.pos + Vector2(cos(angle), sin(angle)) * 0.9, Config.SOLDIER_SPEED, dt)
+		_move(unit, target.pos + Vector2(cos(angle), sin(angle)) * (0.9 + target.radius), Config.SOLDIER_SPEED, dt)
 	elif unit.attack_timer <= 0.0:
 		unit.attack_timer = Config.ATTACK_INTERVAL
 		var dealt := _damage(target, Config.SOLDIER_DAMAGE)
 		if dealt > 0:
-			_emit("hit", {"unit": unit, "pos": target.pos, "amount": dealt})
+			_emit("hit", {"unit": unit, "target": target, "pos": target.pos, "amount": dealt})
 
 
 func _pick_target(unit: Unit) -> Unit:
@@ -418,7 +463,7 @@ func _pick_target(unit: Unit) -> Unit:
 	for zombie in zombies:
 		if zombie.hp <= 0 or zombie.pos.y < Config.CHASE_LIMIT_Y:
 			continue
-		var score := unit.pos.distance_to(zombie.pos) + zombie.attackers * 2.5
+		var score := unit.pos.distance_to(zombie.pos) + zombie.attackers * (0.5 if zombie.is_troll else 2.5)
 		if score < best_score:
 			best = zombie
 			best_score = score
@@ -438,6 +483,9 @@ func _update_zombies(dt: float) -> void:
 		if not is_village_open():
 			var spot := Vector2(-4.0 + zombie.id % 9, 1.5 + (zombie.id * 7) % 11)
 			_move(zombie, spot, Config.ZOMBIE_SPEED * 1.5, dt)
+			continue
+		if zombie.is_troll:
+			_update_troll(zombie, dt)
 			continue
 		var victim := zombie.target as Unit
 		if victim == null or victim.hp <= 0 or zombie.pos.distance_to(victim.pos) > Config.MELEE_RANGE:
@@ -460,9 +508,36 @@ func _update_zombies(dt: float) -> void:
 		zombies.erase(zombie)
 
 
+## Troll berhenti, memberi aba-aba, lalu menghantam semua prajurit di sekitarnya dan tembok.
+func _update_troll(troll: Unit, dt: float) -> void:
+	if troll.timer > 0.0:
+		troll.timer -= dt
+		if troll.timer <= 0.0:
+			_slam(troll)
+		return
+	var near_wall := troll.pos.y > Config.WALL_Y - 2.4
+	var victim := _nearest_soldier(troll)
+	troll.target = victim
+	if troll.pos.y < Config.TROLL_FIGHT_Y or (victim == null and not near_wall):
+		_move(troll, Vector2(troll.pos.x, Config.WALL_Y - 1.8), Config.TROLL_SPEED, dt)
+	elif troll.attack_timer <= 0.0:
+		troll.attack_timer = Config.TROLL_SLAM_INTERVAL
+		troll.timer = Config.TROLL_WINDUP
+		_emit("troll_windup", {"unit": troll})
+
+
+func _slam(troll: Unit) -> void:
+	for soldier in soldiers:
+		if soldier.state == Unit.State.FIGHTING and soldier.pos.distance_to(troll.pos) <= Config.TROLL_SLAM_RADIUS:
+			_damage(soldier, Config.TROLL_DAMAGE_SOLDIER)
+	if troll.pos.y > Config.WALL_Y - 2.4 and wall_hp > 0:
+		_hit_wall(Config.TROLL_DAMAGE_WALL)
+	_emit("slam", {"unit": troll, "pos": troll.pos})
+
+
 func _nearest_soldier(zombie: Unit) -> Unit:
 	var best: Unit = null
-	var best_distance := Config.MELEE_RANGE
+	var best_distance := Config.TROLL_SLAM_RADIUS if zombie.is_troll else Config.MELEE_RANGE
 	for soldier in soldiers:
 		if soldier.state != Unit.State.FIGHTING or soldier.hp <= 0:
 			continue
@@ -485,7 +560,7 @@ func _remove_dead() -> void:
 			kills += 1
 			# Putuskan rujukan silang agar objeknya dibebaskan.
 			zombies[i].target = null
-			_emit("zombie_down", {"pos": zombies[i].pos})
+			_emit("zombie_down", {"pos": zombies[i].pos, "troll": zombies[i].is_troll})
 			zombies.remove_at(i)
 	for i in range(soldiers.size() - 1, -1, -1):
 		var soldier := soldiers[i]
@@ -560,7 +635,7 @@ func _apply_throw(packet: int, target: Unit) -> int:
 		var dealt := _damage(zombie, left)
 		left -= dealt
 		if dealt > 0:
-			_emit("throw_hit", {"pos": zombie.pos, "amount": dealt})
+			_emit("throw_hit", {"target": zombie, "pos": zombie.pos, "amount": dealt})
 		if left == 0:
 			break
 	return packet - left
@@ -592,7 +667,7 @@ func _update_wall(dt: float) -> void:
 
 
 func _check_wave_end() -> void:
-	if phase not in [Phase.UNDER_ATTACK, Phase.CRITICAL] or wave_to_spawn > 0 or not zombies.is_empty():
+	if phase not in [Phase.UNDER_ATTACK, Phase.CRITICAL] or enemies_left() > 0:
 		return
 	like_engine.end_wave()
 	best_wave = maxi(best_wave, wave_number)
@@ -604,8 +679,10 @@ func _check_wave_end() -> void:
 func _collapse() -> void:
 	like_engine.end_wave()
 	wave_to_spawn = 0
+	trolls_to_spawn = 0
 	for zombie in zombies:
 		zombie.target = null
+		zombie.timer = 0.0
 		zombie.attackers = 0
 	for soldier in soldiers:
 		soldier.target = null

@@ -1,5 +1,10 @@
 # Changelog
 
+## Giant Troll di P0 — 27 Desember 2026
+- Tambah Giant Troll Grumblok di gelombang medium dan berat, atas masukan playtest Rian. Hantamannya didahului aba-aba dan mengenai area.
+- Perbaikan dari review: kepalan terangkat sejak awal aba-aba, garis batas hantaman sama dengan radius damage, dan label troll tidak lagi menutupi nama pemain atau angka damage.
+- Gelombang ketiga menjadi 10 zombie dan satu troll (total HP 2.500), dari sebelumnya 18 zombie. Dengan 18 zombie dan troll, 10 penonton gratis kadang kalah di gelombang ini.
+
 ## Balancing Duo Kakek — 27 Desember 2026
 - Uji batas damage kakek 15% HP gelombang dan 50 damage per lemparan, dari sebelumnya 30% dan 100. Angka ini usulan Codex dan masih menunggu persetujuan Rian.
 - Perbaiki uji performa yang mengabaikan `--resolution`, sehingga gambar dirender lebih kecil dari 1080×1920.

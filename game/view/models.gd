@@ -118,6 +118,46 @@ static func zombie() -> ArrayMesh:
 	])
 
 
+## Giant Troll Grumblok: batu ungu, lumut di bahu, hidung bulat, alis batu, lengan besar.
+## Pose: "siaga", "ancang" (satu kepalan terangkat), "hantam" (kepalan menancap di depan).
+static func troll(pose := "siaga") -> ArrayMesh:
+	var stone := Color(0.52, 0.4, 0.68)
+	var dark := stone.darkened(0.25)
+	var moss := Color(0.42, 0.65, 0.3)
+	var black := Color(0.1, 0.08, 0.12)
+	var parts := [
+		[box(0.55, 0.6, 0.6), dark, Vector3(-0.45, 0.3, 0)],
+		[box(0.55, 0.6, 0.6), dark, Vector3(0.45, 0.3, 0)],
+		[ball(1.05, 0.95), stone, Vector3(0, 1.45, 0)],
+		[ball(0.62, 0.9), stone, Vector3(0, 2.45, 0.35)],
+		[ball(0.24), Color(0.8, 0.55, 0.75), Vector3(0, 2.38, 0.98)],
+		[ball(0.14), Color(1.0, 0.9, 0.4), Vector3(-0.27, 2.6, 0.82)],
+		[ball(0.14), Color(1.0, 0.9, 0.4), Vector3(0.27, 2.6, 0.82)],
+		[ball(0.06), black, Vector3(-0.25, 2.6, 0.95)],
+		[ball(0.06), black, Vector3(0.25, 2.6, 0.95)],
+		[box(0.45, 0.16, 0.3), dark, Vector3(-0.3, 2.82, 0.78), Vector3(0, 0, -16)],
+		[box(0.45, 0.16, 0.3), dark, Vector3(0.3, 2.82, 0.78), Vector3(0, 0, 16)],
+		[box(0.5, 0.1, 0.1), black, Vector3(0, 2.1, 0.9)],
+		[box(0.1, 0.18, 0.1), Color.WHITE, Vector3(-0.16, 2.16, 0.94)],
+		[box(0.1, 0.18, 0.1), Color.WHITE, Vector3(0.16, 2.16, 0.94)],
+		[ball(0.5, 0.6), moss, Vector3(-0.85, 2.15, 0)],
+		[ball(0.5, 0.6), moss, Vector3(0.85, 2.15, 0)],
+		[tube(0.26, 0.34, 1.3), stone, Vector3(-1.2, 1.4, 0.25), Vector3(-20, 0, -10)],
+		[ball(0.46), dark, Vector3(-1.3, 0.72, 0.5)],
+	]
+	match pose:
+		"ancang":
+			parts.append([tube(0.4, 0.3, 1.2), stone, Vector3(1.4, 2.5, 0.1), Vector3(0, 0, -38)])
+			parts.append([ball(0.78), stone.lightened(0.25), Vector3(1.95, 3.2, 0.2)])
+		"hantam":
+			parts.append([tube(0.28, 0.34, 1.5), stone, Vector3(0.95, 1.2, 0.95), Vector3(-50, 0, 0)])
+			parts.append([ball(0.78), stone.lightened(0.25), Vector3(0.95, 0.5, 1.6)])
+		_:
+			parts.append([tube(0.26, 0.34, 1.3), stone, Vector3(1.2, 1.4, 0.25), Vector3(-20, 0, 10)])
+			parts.append([ball(0.46), dark, Vector3(1.3, 0.72, 0.5)])
+	return build(parts)
+
+
 static func vendor() -> ArrayMesh:
 	var parts := _person(Color(0.1, 0.55, 0.55), Color(0.35, 0.25, 0.2), 0.36, 0.62)
 	parts.append([box(0.5, 0.6, 0.06), Color(0.98, 0.94, 0.82), Vector3(0, 0.62, 0.32)])

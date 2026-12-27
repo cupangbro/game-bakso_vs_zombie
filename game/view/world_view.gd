@@ -26,6 +26,12 @@ var _vendor: MeshInstance3D
 var _projectiles: Array[Dictionary] = []
 var _puffs: Array[Dictionary] = []
 var _puff_mesh: SphereMesh
+var _warning_fill: CylinderMesh
+var _warning_edge: TorusMesh
+var _warning_fill_material: StandardMaterial3D
+var _warning_edge_material: StandardMaterial3D
+var _warnings := {}
+var _shake := 0.0
 var _attack_flash := {}
 var _clock := 0.0
 
@@ -43,7 +49,28 @@ func _build_meshes() -> void:
 	_meshes["soldier"] = Models.soldier(false)
 	_meshes["soldier_gold"] = Models.soldier(true)
 	_meshes["zombie"] = Models.zombie()
+	for pose in ["siaga", "ancang", "hantam"]:
+		_meshes["troll_" + pose] = Models.troll(pose)
+	# Tepi luar garis tepat di radius damage; isiannya yang bertambah sampai hantaman.
+	_warning_edge = TorusMesh.new()
+	_warning_edge.outer_radius = Config.TROLL_SLAM_RADIUS
+	_warning_edge.inner_radius = Config.TROLL_SLAM_RADIUS - 0.2
+	_warning_edge.rings = 48
+	_warning_edge.ring_segments = 6
+	_warning_fill = Models.tube(Config.TROLL_SLAM_RADIUS, Config.TROLL_SLAM_RADIUS, 0.04)
+	_warning_fill.radial_segments = 48
+	_warning_edge_material = _flat_material(Color(1.0, 0.1, 0.05))
+	_warning_fill_material = _flat_material(Color(0.95, 0.12, 0.08, 0.45))
 	_puff_mesh = Models.ball(0.35)
+
+
+func _flat_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if color.a < 1.0:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
 
 
 func _build_scene() -> void:
@@ -120,7 +147,16 @@ func handle_fx(item: Dictionary) -> void:
 			_projectiles.append({"node": node, "from": GRANDPA_POSITIONS[item.grandpa] + Vector3.UP * 1.5,
 				"target": item.target, "age": 0.0})
 		"zombie_down":
-			_puff(item.pos, Color(0.75, 0.95, 0.78))
+			if item.troll:
+				for i in 7:
+					_puff(item.pos + Vector2.from_angle(i * TAU / 7), Color(0.72, 0.6, 0.88), 2.2)
+			else:
+				_puff(item.pos, Color(0.75, 0.95, 0.78))
+		"slam":
+			_attack_flash[item.unit.id] = 1.0
+			_shake = 1.0
+			for i in 8:
+				_puff(item.pos + Vector2.from_angle(i * TAU / 8) * 1.8, Color(0.85, 0.75, 0.6), 1.1)
 		"soldier_down":
 			_puff(item.pos, Color(0.98, 0.85, 0.7))
 		"mutate":
@@ -166,6 +202,7 @@ func refresh(alpha: float, delta: float) -> void:
 			_pool.append(node)
 			_unit_nodes.erase(id)
 			_attack_flash.erase(id)
+			_clear_warning(id)
 	_update_village(delta)
 	_update_effects(delta)
 
@@ -182,7 +219,7 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		node.visible = true
 		node.rotation = Vector3(0, 0.0 if unit.is_zombie else PI, 0)
 		_unit_nodes[unit.id] = node
-	var key := "zombie"
+	var key := "troll_" + _troll_pose(unit) if unit.is_troll else "zombie"
 	if unit.is_soldier():
 		key = "soldier_gold" if unit.gift_look else "soldier"
 	elif not unit.is_zombie:
@@ -193,6 +230,8 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	var facing := moved
 	if moved.length_squared() < 0.0001 and unit.target != null:
 		facing = (unit.target as Unit).pos - unit.pos
+	if unit.is_troll and _troll_pose(unit) != "siaga":
+		facing = Vector2.DOWN # menghadap kamera supaya kepalannya selalu terlihat
 	if facing.length_squared() > 0.0001:
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(facing.x, facing.y), minf(1.0, delta * 10))
 	var phase := _clock * 9.0 + unit.id * 1.7
@@ -205,6 +244,9 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	_attack_flash[unit.id] = flash
 	node.rotation.x = sin(flash * PI) * 0.5
 	var size := 1.25
+	if unit.is_troll:
+		size = 1.35
+		_update_troll(unit, node)
 	if unit.state == Unit.State.MUTATING:
 		size *= 1.0 + sin(unit.timer / Config.MUTATE_TIME * PI) * 0.5
 	elif unit.state == Unit.State.EATING:
@@ -215,6 +257,43 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		node.position.y += sin(progress * PI) * 0.8
 		node.rotation.y += delta * 14.0
 	node.scale = Vector3.ONE * size
+
+
+func _troll_pose(unit: Unit) -> String:
+	if unit.timer > 0.0:
+		return "ancang"
+	# attack_timer mulai dihitung saat aba-aba, jadi hantaman jatuh setelah TROLL_WINDUP.
+	if unit.attack_timer > Config.TROLL_SLAM_INTERVAL - Config.TROLL_WINDUP - Config.TROLL_RECOVER:
+		return "hantam"
+	return "siaga"
+
+
+## Aba-aba hantaman: kepalan terangkat dan batas area penuh sejak awal, isian merah membesar.
+func _update_troll(unit: Unit, node: MeshInstance3D) -> void:
+	if unit.timer <= 0.0:
+		_clear_warning(unit.id)
+		return
+	var progress := 1.0 - unit.timer / Config.TROLL_WINDUP
+	node.rotation.x = -0.15
+	if not _warnings.has(unit.id):
+		var root := Node3D.new()
+		add_child(root)
+		for part in [[_warning_edge, _warning_edge_material], [_warning_fill, _warning_fill_material]]:
+			var ring := MeshInstance3D.new()
+			ring.mesh = part[0]
+			ring.material_override = part[1]
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(ring)
+		_warnings[unit.id] = root
+	var warning: Node3D = _warnings[unit.id]
+	warning.position = Vector3(node.position.x, 0.05, node.position.z)
+	(warning.get_child(1) as Node3D).scale = Vector3(maxf(progress, 0.05), 1.0, maxf(progress, 0.05))
+
+
+func _clear_warning(id: int) -> void:
+	if _warnings.has(id):
+		(_warnings[id] as Node).queue_free()
+		_warnings.erase(id)
 
 
 func _update_village(delta: float) -> void:
@@ -262,6 +341,9 @@ func _travel(node: Node3D, goal: Vector3, step: float, hidden: bool) -> void:
 
 
 func _update_effects(delta: float) -> void:
+	_shake = maxf(0.0, _shake - delta * 3.5)
+	camera.h_offset = sin(_clock * 70.0) * _shake * 0.12
+	camera.v_offset = cos(_clock * 60.0) * _shake * 0.12
 	for i in range(_projectiles.size() - 1, -1, -1):
 		var projectile := _projectiles[i]
 		projectile.age += delta
