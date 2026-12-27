@@ -248,6 +248,9 @@ func _on_action(action: String) -> void:
 		"reset":
 			_auto = false
 			_paused = false
+			# Skenario dari baris perintah berhenti di sini, termasuk event yang belum terkirim.
+			_args.erase("scenario")
+			_shield_script.clear()
 			_new_session()
 
 

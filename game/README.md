@@ -24,6 +24,9 @@ Jalankan dari folder utama repo.
 # Uji aturan (GDD §24), tanpa jendela
 godot --headless --path game --script res://tests/run_tests.gd
 
+# Uji tombol simulator pada scene lengkap, tanpa jendela
+godot --headless --path game --script res://tests/run_scene_tests.gd
+
 # Laporan gelombang runtuh menurut jumlah penonton
 godot --headless --path game --script res://tests/balance_report.gd
 
@@ -37,7 +40,7 @@ godot --path game -- --scenario=perisai --panel
 godot --path game -- --scenario=likes100k
 ```
 
-Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `batas` menempatkan Akbar tepat di dalam dan Sari tepat di luar area hantaman troll; hanya HP Akbar yang turun. Skenario `perisai` memakai dua akun: Akbar mendapat 19 like pada detik ke-2, event yang sama dikirim ulang pada detik ke-4, like ke-20 datang pada detik ke-6, dan 50 like saat jeda pada detik ke-12. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `batas` menempatkan Akbar tepat di dalam dan Sari tepat di luar area hantaman troll; hanya HP Akbar yang turun. Skenario `perisai` memakai dua akun: Akbar mendapat 19 like pada detik ke-2, event yang sama dikirim ulang pada detik ke-4, like ke-20 datang pada detik ke-6, dan 50 like saat jeda pada detik ke-12. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator. Tombol **Sesi baru** menghentikan skenario dan memulai permainan kosong.
 
 ## Susunan kode
 
@@ -70,4 +73,5 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 - Perisai personal hanya untuk simulator. Atribusi like per ID dari TikTok belum diverifikasi (GDD §14A).
 - Model 3D adalah bentuk dasar sementara dan suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
 - Saringan nama hanya contoh sederhana, belum layak untuk LIVE.
+- Angka damage kadang rapat dengan nama troll atau tertutup panel atas; polesan HUD lanjutan dari review PR #6.
 - Saat 30 lawan 30, sebagian nama disembunyikan agar tidak bertumpuk.

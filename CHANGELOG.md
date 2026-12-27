@@ -2,6 +2,7 @@
 
 ## Perisai personal di simulator — 27 Desember 2026
 - Terapkan perisai dari 20 like per pemain sesuai GDD §6, lengkap dengan gelembung, status di atas nama, suara, tombol simulator dan skenario `perisai`.
+- Perbaikan dari review: tombol Sesi baru menghentikan skenario demo dan event yang belum terkirim.
 - Like tanpa ID pemain diterima untuk Duo Kakek dan tidak mengisi perisai siapa pun.
 
 ## Giant Troll di P0 — 27 Desember 2026
