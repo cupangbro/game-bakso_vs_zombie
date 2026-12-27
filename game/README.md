@@ -34,7 +34,7 @@ godot --path game --resolution 1080x1920 -- --scenario=30v30 --seconds=60
 godot --path game -- --scenario=likes100k
 ```
 
-Skenario `likes100k` mengirim 7 like lagi setelah jatah 300 damage habis, sehingga cadangan menjadi 499.725 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
 
 ## Susunan kode
 
@@ -45,7 +45,7 @@ Skenario `likes100k` mengirim 7 like lagi setelah jatah 300 damage habis, sehing
 | `view/` | Dunia 3D, HUD, suara, panel simulator. Hanya membaca state. |
 | `tests/` | Uji aturan dan laporan keseimbangan. |
 
-Semua angka ada di `core/config.gd`, kecuali batas damage per lemparan (`slot_cap` di `core/game_sim.gd`).
+Semua angka ada di `core/config.gd`.
 
 ## Asumsi yang belum disetujui
 
@@ -56,7 +56,7 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 - Jika gelombang berat dimenangkan, gelombang berikutnya bertambah 20 zombie sampai kampung runtuh.
 - Gift hanya mengubah penampilan (`GIFT_VISUAL_ONLY`).
 - "Penonton turun" berarti tidak ada komentar dan like baru. Prajurit yang sudah ada tetap bertempur.
-- Satu lemparan kakek maksimal 100 damage. Kelebihannya mengenai zombie di sekitar sasaran.
+- Satu lemparan kakek maksimal 50 damage dan totalnya maksimal 15% HP gelombang. Kelebihan satu lemparan mengenai zombie di sekitar sasaran. Untuk kembali ke angka lama, ubah `THROW_DAMAGE_CAP` ke 100 dan `WAVE_LIKE_PERCENT` ke 30.
 - Prajurit yang gugur bisa memesan lagi setelah 10 detik.
 - Pelanggan yang belum selesai makan saat kampung runtuh kembali ke antrean.
 

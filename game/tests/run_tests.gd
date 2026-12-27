@@ -148,17 +148,18 @@ func test_100k_likes_in_one_event() -> void:
 				throw_ticks.append(sim.tick_count)
 			elif item.type == "throw_hit":
 				hit_total += item.amount
+				check(item.amount <= 50, "batas per lemparan")
 		sim.fx.clear()
 		check(sim.like_engine.is_balanced(), "neraca tiap tick")
-		if sim.like_engine.wave_applied == 300:
+		if sim.like_engine.wave_applied == 150:
 			break
-	equal(sim.like_engine.wave_applied, 300, "damage gelombang")
-	equal(sim.like_engine.reserve, 499700, "cadangan")
-	equal(hit_total, 300, "angka di layar sama dengan damage aktual")
+	equal(sim.like_engine.wave_applied, 150, "damage gelombang")
+	equal(sim.like_engine.reserve, 499850, "cadangan")
+	equal(hit_total, 150, "angka di layar sama dengan damage aktual")
 	for i in range(1, throw_ticks.size()):
 		check(throw_ticks[i] - throw_ticks[i - 1] >= 5, "maksimal 2 lemparan per detik")
 	run(sim, 20)
-	check(sim.like_engine.applied_total == 300, "tidak melempar lagi setelah jatah habis")
+	check(sim.like_engine.applied_total == 150, "tidak melempar lagi setelah jatah habis")
 
 
 func test_wall_regeneration() -> void:
@@ -280,12 +281,12 @@ func test_likes_after_wave_limit_are_saved() -> void:
 		if sim.grandpas_resting():
 			break
 		sim.tick()
-	check(sim.grandpas_resting(), "status istirahat setelah 300 damage")
+	check(sim.grandpas_resting(), "status istirahat setelah 150 damage")
 	sim.submit_event(source.like(person, 7))
 	equal([sim.like_engine.accepted_likes, sim.like_engine.reserve, sim.like_engine.remainder],
-			[100007, 499725, 2], "like baru tersimpan")
+			[100007, 499875, 2], "like baru tersimpan")
 	run(sim, 5)
-	equal(sim.like_engine.applied_total, 300, "batas gelombang tetap")
+	equal(sim.like_engine.applied_total, 150, "batas gelombang tetap")
 
 
 func test_caps_hold_under_load() -> void:
