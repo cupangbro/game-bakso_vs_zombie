@@ -1,8 +1,9 @@
 # Bakso Mutant: Zombie Defense
 
-Game tower-defense 3D interaktif TikTok LIVE. Status: pra-produksi; dokumen desain, belum ada implementasi engine atau koneksi LIVE.
+Game tower-defense 3D interaktif TikTok LIVE. Status: prototipe lokal P0 dengan event sintetis; belum ada koneksi LIVE.
 
 - [Game Design Document](docs/GAME_DESIGN_DOCUMENT.md) — versi aktif v0.4.
+- [Prototipe P0](game/README.md) — cara menjalankan dan menguji.
 - [Changelog](CHANGELOG.md) — perkembangan keputusan.
 - Folder project: `game-bakso_vs_zombie`.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Prototipe P0 — 27 Desember 2026
+- Tambah prototipe lokal Godot 4 di `game/`: simulator event, antrean, prajurit, zombie, Duo Kakek, tembok, siklus runtuh dan bangun kembali, serta uji otomatis.
+- Perbaikan dari review: status antrean dipisah dari ucapan gift, gift menjalankan animasi mutasi kosmetik, HUD memisahkan cadangan like dari kredit berikutnya, dan jendela dibuka tegak 9:16.
+- Asumsi yang belum disetujui tercatat di `game/README.md`. GDD v0.4 tidak berubah.
+
 ## v0.4 — 27 Desember 2026
 - Damage Duo Kakek dari like dibatasi per gelombang. Angka awal 30% total HP musuh masih usulan; rasio 5 like = 25 damage potensial tetap.
 - Kesulitan tidak diturunkan saat penonton berkurang. Kampung boleh runtuh, tukang bakso bersembunyi sampai tidak ada zombie, lalu membangun kembali dari level 1.

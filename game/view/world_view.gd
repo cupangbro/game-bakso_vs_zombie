@@ -1,0 +1,286 @@
+extends Node3D
+## Menggambar state GameSim. Tidak mengubah aturan atau hasil tempur.
+
+const Config := preload("res://core/config.gd")
+const GameSim := preload("res://core/game_sim.gd")
+const Models := preload("res://view/models.gd")
+const Unit := preload("res://core/unit.gd")
+
+const GRANDPA_POSITIONS: Array[Vector3] = [Vector3(-2.6, 1.2, 0.15), Vector3(2.6, 1.2, 0.15)]
+const WALL_PIECES := 9
+const VENDOR_SPOT := Vector3(-1.75, 0, 3.0)
+const BUNKER := Vector3(5.2, 0, 11.5)
+
+var sim: GameSim
+var camera: Camera3D
+
+var _meshes := {}
+var _unit_nodes := {}
+var _pool: Array[MeshInstance3D] = []
+var _wall_nodes: Array[MeshInstance3D] = []
+var _houses: Array[MeshInstance3D] = []
+var _grandpas: Array[MeshInstance3D] = []
+var _grandpa_swing := [0.0, 0.0]
+var _cart: MeshInstance3D
+var _vendor: MeshInstance3D
+var _projectiles: Array[Dictionary] = []
+var _puffs: Array[Dictionary] = []
+var _puff_mesh: SphereMesh
+var _attack_flash := {}
+var _clock := 0.0
+
+
+func setup(game: GameSim) -> void:
+	sim = game
+	_build_meshes()
+	_build_scene()
+
+
+func _build_meshes() -> void:
+	for i in 4:
+		_meshes["customer%d" % i] = Models.customer(i)
+		_meshes["item%d" % i] = Models.thrown_item(i)
+	_meshes["soldier"] = Models.soldier(false)
+	_meshes["soldier_gold"] = Models.soldier(true)
+	_meshes["zombie"] = Models.zombie()
+	_puff_mesh = Models.ball(0.35)
+
+
+func _build_scene() -> void:
+	camera = Camera3D.new()
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.fov = 29
+	add_child(camera)
+	camera.look_at_from_position(Vector3(0, 24.5, 20.5), Vector3(0, 0, -0.2))
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.light_energy = 0.75
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 60
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	add_child(sun)
+	var world := WorldEnvironment.new()
+	world.environment = Environment.new()
+	world.environment.background_mode = Environment.BG_COLOR
+	world.environment.background_color = Color(0.3, 0.5, 0.36)
+	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	world.environment.ambient_light_color = Color(0.75, 0.82, 0.95)
+	world.environment.ambient_light_energy = 0.42
+	add_child(world)
+
+	_ground(Vector3(40, 0.2, 60), Color(0.45, 0.66, 0.38), Vector3(0, -0.12, -5))
+	_ground(Vector3(11.5, 0.2, 18), Color(0.62, 0.72, 0.4), Vector3(0, -0.1, -9))
+	_ground(Vector3(12, 0.2, 16), Color(0.82, 0.7, 0.5), Vector3(0, -0.09, 8.2))
+
+	for i in 11:
+		for side in [-1.0, 1.0]:
+			_add(Models.tree(), Vector3(side * (6.7 + (i % 3) * 0.7), 0, -20 + i * 2.0))
+	for i in 9:
+		_add(Models.tree(), Vector3(-6.0 + i * 1.5, 0, -20.5 - (i % 2) * 1.2))
+	var wall_mesh := Models.wall_piece()
+	for i in WALL_PIECES:
+		_wall_nodes.append(_add(wall_mesh, Vector3((i - 4) * 1.26, 0, Config.WALL_Y)))
+	var house_a := Models.house(Color(0.95, 0.88, 0.72), Color(0.8, 0.35, 0.25))
+	var house_b := Models.house(Color(0.75, 0.87, 0.9), Color(0.55, 0.35, 0.25))
+	for i in 4:
+		_houses.append(_add(house_a if i % 2 == 0 else house_b, Vector3(-5.2 if i < 2 else 5.2, 0, 3.0 + (i % 2) * 5.0)))
+	for slot in Config.SERVING_SLOTS:
+		var at := sim.table_position(slot)
+		_add(Models.table(), Vector3(at.x, 0, at.y - 0.55))
+	_cart = _add(Models.cart(), Vector3(Config.CART.x, 0, Config.CART.y - 0.9))
+	_vendor = _add(Models.vendor(), VENDOR_SPOT)
+	_vendor.scale = Vector3.ONE * 1.3
+	for i in 2:
+		_grandpas.append(_add(Models.grandpa(i == 0), GRANDPA_POSITIONS[i]))
+		_grandpas[i].rotation.y = PI
+		_grandpas[i].scale = Vector3.ONE * 1.25
+
+
+func _ground(size: Vector3, color: Color, at: Vector3) -> void:
+	_add(Models.build([[Models.box(size.x, size.y, size.z), color, Vector3.ZERO]]), at)
+
+
+func _add(mesh: Mesh, at: Vector3) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = at
+	add_child(node)
+	return node
+
+
+func handle_fx(item: Dictionary) -> void:
+	match item.type:
+		"hit", "bite", "wall_hit":
+			_attack_flash[item.unit.id] = 1.0
+		"throw":
+			_grandpa_swing[item.grandpa] = 1.0
+			var node := _add(_meshes["item%d" % (randi() % 4)], GRANDPA_POSITIONS[item.grandpa])
+			node.scale = Vector3.ONE * clampf(1.0 + item.packet / 100.0, 1.0, 2.2)
+			_projectiles.append({"node": node, "from": GRANDPA_POSITIONS[item.grandpa] + Vector3.UP * 1.5,
+				"target": item.target, "age": 0.0})
+		"zombie_down":
+			_puff(item.pos, Color(0.75, 0.95, 0.78))
+		"soldier_down":
+			_puff(item.pos, Color(0.98, 0.85, 0.7))
+		"mutate":
+			_puff(item.pos, Color(1.0, 0.85, 0.3))
+		"gift_mutate":
+			for offset in [Vector2(-0.6, 0), Vector2(0.6, 0), Vector2(0, 0.6)]:
+				_puff(item.pos + offset, Color(1.0, 0.85, 0.3), 1.2)
+		"throw_hit":
+			_puff(item.pos, Color(1.0, 0.95, 0.8), 0.6)
+		"phase":
+			if item.phase == GameSim.Phase.COLLAPSED:
+				for i in WALL_PIECES:
+					_puff(Vector2((i - 4) * 1.26, 0), Color(0.8, 0.7, 0.6), 1.6)
+
+
+func _puff(at: Vector2, color: Color, size := 1.0) -> void:
+	if _puffs.size() > 40:
+		return
+	var node := MeshInstance3D.new()
+	node.mesh = _puff_mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	node.material_override = material
+	node.position = Vector3(at.x, 0.8, at.y)
+	add_child(node)
+	_puffs.append({"node": node, "age": 0.0, "size": size})
+
+
+## alpha: posisi antara tick sebelumnya dan tick sekarang (0..1).
+func refresh(alpha: float, delta: float) -> void:
+	_clock += delta
+	var alive := {}
+	for unit in sim.customers + sim.soldiers + sim.zombies:
+		alive[unit.id] = true
+		_update_unit(unit, alpha, delta)
+	for id in _unit_nodes.keys():
+		if not alive.has(id):
+			var node: MeshInstance3D = _unit_nodes[id]
+			node.visible = false
+			_pool.append(node)
+			_unit_nodes.erase(id)
+			_attack_flash.erase(id)
+	_update_village(delta)
+	_update_effects(delta)
+
+
+func unit_world_position(unit: Unit, alpha: float) -> Vector3:
+	var at := unit.prev_pos.lerp(unit.pos, alpha)
+	return Vector3(at.x, 0, at.y)
+
+
+func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
+	var node: MeshInstance3D = _unit_nodes.get(unit.id)
+	if node == null:
+		node = _pool.pop_back() if not _pool.is_empty() else _add(null, Vector3.ZERO)
+		node.visible = true
+		node.rotation = Vector3(0, 0.0 if unit.is_zombie else PI, 0)
+		_unit_nodes[unit.id] = node
+	var key := "zombie"
+	if unit.is_soldier():
+		key = "soldier_gold" if unit.gift_look else "soldier"
+	elif not unit.is_zombie:
+		key = "customer%d" % (unit.id % 4)
+	node.mesh = _meshes[key]
+	node.position = unit_world_position(unit, alpha)
+	var moved := unit.pos - unit.prev_pos
+	var facing := moved
+	if moved.length_squared() < 0.0001 and unit.target != null:
+		facing = (unit.target as Unit).pos - unit.pos
+	if facing.length_squared() > 0.0001:
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(facing.x, facing.y), minf(1.0, delta * 10))
+	var phase := _clock * 9.0 + unit.id * 1.7
+	if moved.length_squared() > 0.0001:
+		node.position.y = absf(sin(phase)) * 0.12
+		node.rotation.z = sin(phase) * (0.16 if unit.is_zombie else 0.07)
+	else:
+		node.rotation.z = 0.0
+	var flash: float = maxf(0.0, _attack_flash.get(unit.id, 0.0) - delta * 5.0)
+	_attack_flash[unit.id] = flash
+	node.rotation.x = sin(flash * PI) * 0.5
+	var size := 1.25
+	if unit.state == Unit.State.MUTATING:
+		size *= 1.0 + sin(unit.timer / Config.MUTATE_TIME * PI) * 0.5
+	elif unit.state == Unit.State.EATING:
+		size *= 1.0 + sin(phase) * 0.04
+	if unit.gift_timer > 0.0:
+		var progress := 1.0 - unit.gift_timer / Config.MUTATE_TIME
+		size *= 1.0 + sin(progress * PI) * 0.7
+		node.position.y += sin(progress * PI) * 0.8
+		node.rotation.y += delta * 14.0
+	node.scale = Vector3.ONE * size
+
+
+func _update_village(delta: float) -> void:
+	var phase := sim.phase
+	var broken := phase in [GameSim.Phase.COLLAPSED, GameSim.Phase.HIDEOUT, GameSim.Phase.ALL_CLEAR]
+	var progress := 1.0
+	if broken:
+		progress = 0.0
+	elif phase == GameSim.Phase.REBUILD:
+		progress = clampf(sim.phase_time / Config.REBUILD_TIME, 0.0, 1.0)
+	var damage := 1.0 - float(sim.wall_hp) / Config.WALL_HP
+	for i in WALL_PIECES:
+		var piece := _wall_nodes[i]
+		var height := clampf(progress * WALL_PIECES - i, 0.12, 1.0)
+		var tilt := 0.0
+		if sim.is_village_open():
+			# Tembok miring dan turun bertahap sesuai HP.
+			height = 1.0 - damage * (0.25 + 0.25 * ((i * 5) % 3) / 2.0)
+			tilt = damage * (0.18 if i % 2 == 0 else -0.14)
+		piece.scale.y = lerpf(piece.scale.y, height, minf(1.0, delta * 4))
+		piece.rotation.x = tilt
+	for i in _houses.size():
+		var height := clampf(progress * _houses.size() - i + 0.35, 0.35, 1.0)
+		_houses[i].scale.y = lerpf(_houses[i].scale.y, height, minf(1.0, delta * 2))
+		_houses[i].rotation.z = 0.12 * (1.0 - height)
+	var hiding := phase in [GameSim.Phase.COLLAPSED, GameSim.Phase.HIDEOUT, GameSim.Phase.ALL_CLEAR]
+	var hidden := phase in [GameSim.Phase.HIDEOUT, GameSim.Phase.ALL_CLEAR]
+	var speed := delta * 5.0
+	_travel(_cart, BUNKER if hiding else Vector3(Config.CART.x, 0, Config.CART.y - 0.9), speed, hidden)
+	_travel(_vendor, BUNKER + Vector3(0, 0, -1) if hiding else VENDOR_SPOT, speed, hidden)
+	for i in 2:
+		_travel(_grandpas[i], BUNKER + Vector3(0, 0, i + 1.0) if hiding else GRANDPA_POSITIONS[i], speed, hidden)
+		if not hiding:
+			# Berdiri di atas tembok, termasuk saat tembok rusak atau sedang dibangun.
+			_grandpas[i].position.y = GRANDPA_POSITIONS[i].y * _wall_nodes[2 if i == 0 else 6].scale.y
+		_grandpa_swing[i] = maxf(0.0, _grandpa_swing[i] - delta * 3.0)
+		_grandpas[i].rotation.x = sin(_grandpa_swing[i] * PI) * 0.5
+		if sim.grandpas_resting():
+			_grandpas[i].position.y += absf(sin(_clock * 5 + i)) * 0.35
+
+
+func _travel(node: Node3D, goal: Vector3, step: float, hidden: bool) -> void:
+	node.position = node.position.move_toward(goal, step)
+	node.visible = not hidden
+
+
+func _update_effects(delta: float) -> void:
+	for i in range(_projectiles.size() - 1, -1, -1):
+		var projectile := _projectiles[i]
+		projectile.age += delta
+		var t: float = projectile.age / (Config.THROW_FLIGHT_TICKS * Config.TICK)
+		if t >= 1.0:
+			projectile.node.queue_free()
+			_projectiles.remove_at(i)
+			continue
+		var target: Unit = projectile.target
+		var goal := Vector3(target.pos.x, 0.8, target.pos.y)
+		projectile.node.position = projectile.from.lerp(goal, t) + Vector3.UP * sin(t * PI) * 2.0
+		projectile.node.rotation = Vector3(projectile.age * 14, projectile.age * 9, 0)
+	for i in range(_puffs.size() - 1, -1, -1):
+		var puff := _puffs[i]
+		puff.age += delta * 2.2
+		if puff.age >= 1.0:
+			puff.node.queue_free()
+			_puffs.remove_at(i)
+			continue
+		puff.node.scale = Vector3.ONE * puff.size * (0.5 + puff.age * 1.6)
+		puff.node.position.y = 0.8 + puff.age * 0.8
+		(puff.node.material_override as StandardMaterial3D).albedo_color.a = 0.85 * (1.0 - puff.age)

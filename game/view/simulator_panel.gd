@@ -1,0 +1,29 @@
+extends PanelContainer
+## Tombol simulator untuk operator. F1 menyembunyikan panel agar tampilan bersih.
+
+signal action(name: String)
+
+const ACTIONS := [
+	["join1", "+1 penonton"], ["join10", "+10 penonton"], ["join100", "+100 penonton"],
+	["like5", "5 like"], ["like100", "100 like"], ["like100k", "100.000 like"],
+	["gift", "Gift (visual)"], ["again", "Semua pesan lagi"], ["auto", "Penonton otomatis"],
+	["wave", "Mulai gelombang"], ["heavy", "Ke gelombang berat"], ["breach", "Runtuhkan tembok"],
+	["pause", "Jeda / lanjut"], ["speed", "Kecepatan 1x/4x"], ["reset", "Sesi baru"],
+]
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var grid := GridContainer.new()
+	grid.columns = 3
+	add_child(grid)
+	for item in ACTIONS:
+		var button := Button.new()
+		button.text = item[1]
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 74
+		button.add_theme_font_size_override("font_size", 32)
+		button.pressed.connect(func() -> void: action.emit(item[0]))
+		grid.add_child(button)
