@@ -1,6 +1,6 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|gift|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
+## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
@@ -88,6 +88,10 @@ func _start_scenario() -> void:
 			sim.waves_enabled = false
 			for i in 3:
 				sim.submit_event(source.chat(source.new_viewer()))
+		"troll":
+			for i in 14:
+				sim.submit_event(source.chat(source.new_viewer()))
+			sim.wave_number = 3
 		"demo", "runtuh":
 			_auto = _args.scenario == "demo"
 			for i in 12:
@@ -171,6 +175,8 @@ func _route_fx() -> void:
 			"mutate", "gift_mutate": sfx.play("mutate")
 			"joined": sfx.play("join")
 			"wave_won": sfx.play("win")
+			"troll": sfx.play("roar")
+			"slam": sfx.play("slam")
 			"phase":
 				if item.phase in [GameSim.Phase.CRITICAL, GameSim.Phase.COLLAPSED]:
 					sfx.play("alarm")
@@ -198,6 +204,8 @@ func _on_action(action: String) -> void:
 			sim.start_wave_now()
 		"heavy":
 			sim.skip_to_heavy_wave()
+		"troll":
+			sim.summon_troll()
 		"breach":
 			sim.break_wall()
 		"pause":

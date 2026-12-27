@@ -47,6 +47,8 @@ func handle_fx(item: Dictionary) -> void:
 			_add_feed(item.text)
 		"soldier_down":
 			_add_feed("%s gugur, bisa pesan lagi" % item.name)
+		"troll":
+			_show_banner("Giant Troll datang!")
 		"wave_won":
 			_show_banner("Gelombang %d menang!" % item.wave)
 		"phase":
@@ -97,6 +99,7 @@ func _draw() -> void:
 		return
 	_draw_units()
 	_draw_numbers()
+	_draw_trolls()
 	_draw_status()
 	_draw_feed()
 	if _banner_age < 2.6:
@@ -107,6 +110,8 @@ func _draw() -> void:
 func _draw_units() -> void:
 	var taken: Array[Rect2] = []
 	for zombie in sim.zombies:
+		if zombie.is_troll:
+			continue
 		if zombie.hp < zombie.max_hp and zombie.hp > 0:
 			var at := _screen(zombie, 2.35)
 			_bar(Rect2(at.x - 22, at.y + 14, 44, 6), float(zombie.hp) / zombie.max_hp, Color(0.95, 0.35, 0.3))
@@ -137,6 +142,16 @@ func _draw_units() -> void:
 			_outlined(unit.display_name, Vector2(rect.position.x + 5, at.y - 9), 30, color, 9)
 
 
+## Troll digambar terakhir supaya bar dan namanya tidak tertutup nama prajurit.
+func _draw_trolls() -> void:
+	for zombie in sim.zombies:
+		if zombie.is_troll and zombie.hp > 0:
+			var at := _screen(zombie, 5.2)
+			at.y = maxf(at.y, SAFE_TOP + 360.0)
+			_text_center("Grumblok", at + Vector2(0, -10), 36, Color(0.9, 0.75, 1.0), 12)
+			_bar(Rect2(at.x - 95, at.y, 190, 18), float(zombie.hp) / zombie.max_hp, Color(0.66, 0.36, 0.86))
+
+
 func _draw_numbers() -> void:
 	for number in _numbers:
 		var at := world.camera.unproject_position(Vector3(number.pos.x, 2.0, number.pos.y))
@@ -152,15 +167,15 @@ func _draw_status() -> void:
 	var title := "Gelombang %d" % sim.wave_number
 	if not sim.waves_enabled:
 		title = "Uji tampilan"
-	elif sim.heavy_wave():
-		title += " (berat)"
+	else:
+		title += " (%s)" % sim.wave_label()
 	_text(title, Vector2(56, y + 52), 42, INK)
 	_text_right(_phase_text(), Vector2(1024, y + 50), 34, Color(0.7, 0.2, 0.12) if sim.phase in [1, 2, 3, 4] else Color(0.12, 0.42, 0.25))
 	var ratio := float(sim.wall_hp) / Config.WALL_HP
 	var wall_color := Color(0.3, 0.72, 0.38) if ratio > 0.3 else Color(0.88, 0.28, 0.2)
 	_bar(Rect2(56, y + 72, 968, 44), ratio, wall_color)
 	_text_center("Tembok %d / %d" % [sim.wall_hp, Config.WALL_HP], Vector2(540, y + 106), 32, Color.WHITE, 8)
-	var enemies := sim.zombies.size() + sim.wave_to_spawn
+	var enemies := sim.enemies_left()
 	_text("Prajurit %d" % sim.soldiers.size(), Vector2(56, y + 164), 34, INK)
 	_text_center("Zombie %d" % enemies, Vector2(540, y + 164), 34, INK, 0)
 	_text_right("Antre %d" % (sim.pending.size() + sim.customers.size()), Vector2(1024, y + 164), 34, INK)

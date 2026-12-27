@@ -14,7 +14,9 @@ const WAVE_LIKE_PERCENT := 15 # kandidat uji; sebelumnya 30
 const THROW_DAMAGE_CAP := 50 # kandidat uji; sebelumnya 100
 
 # Gelombang: tiga tetap, lalu gelombang berat yang membesar sampai kampung runtuh
-const WAVES: Array[int] = [10, 14, 18, 60]
+const WAVES: Array[int] = [10, 14, 10, 60]
+const TROLLS: Array[int] = [0, 0, 1, 1] # per gelombang; bertambah 1 setiap gelombang berat berikutnya
+const WAVE_LABELS: Array[String] = ["ringan", "ringan", "medium", "berat"]
 const HEAVY_WAVE_GROWTH := 20
 const FIRST_WAVE_DELAY := 20.0
 const WAVE_REST := 10.0
@@ -49,6 +51,17 @@ const CUSTOMER_SPEED := 3.5
 const ATTACK_INTERVAL := 1.0
 const MELEE_RANGE := 1.5
 const PERSONAL_SPACE := 0.85
+
+# Giant Troll Grumblok (HP dan damage tembok 20/detik dari GDD §7 dan §7A; sisanya usulan)
+const TROLL_HP := 1500
+const TROLL_SPEED := 0.8
+const TROLL_RADIUS := 1.2
+const TROLL_FIGHT_Y := -5.2 # maju dulu sampai sini agar badannya tidak tertutup HUD
+const TROLL_SLAM_INTERVAL := 3.0
+const TROLL_WINDUP := 0.9
+const TROLL_SLAM_RADIUS := 2.6
+const TROLL_DAMAGE_SOLDIER := 20
+const TROLL_DAMAGE_WALL := 60 # per hantaman, setara 20 per detik
 
 # Tembok (GDD §7A)
 const WALL_HP := 1000

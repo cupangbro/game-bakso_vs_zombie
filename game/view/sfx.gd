@@ -16,6 +16,8 @@ func _ready() -> void:
 		"mutate": _make(0.4, func(t: float) -> float: return sin(TAU * (380 + 900 * t) * t) * (1 - t / 0.4) * 0.35),
 		"join": _make(0.14, func(t: float) -> float: return sin(TAU * (660 if t < 0.07 else 880) * t) * exp(-t * 14) * 0.35),
 		"alarm": _make(0.7, func(t: float) -> float: return signf(sin(TAU * (300 if fmod(t, 0.35) < 0.17 else 230) * t)) * 0.18 * (1 - t / 0.7)),
+		"roar": _make(0.9, func(t: float) -> float: return (sin(TAU * (75 + 25 * sin(t * 9)) * t) + randf_range(-0.35, 0.35)) * sin(t / 0.9 * PI) * 0.7),
+		"slam": _make(0.45, func(t: float) -> float: return (sin(TAU * (70 - 60 * t) * t) + randf_range(-0.5, 0.5) * exp(-t * 18)) * exp(-t * 7)),
 		"win": _make(0.6, func(t: float) -> float: return sin(TAU * [523, 659, 784, 1046][mini(3, int(t / 0.13))] * t) * 0.3 * (1 - t / 0.6)),
 	}
 	for i in 8:

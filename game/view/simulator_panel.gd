@@ -8,7 +8,7 @@ const ACTIONS := [
 	["like5", "5 like"], ["like100", "100 like"], ["like100k", "100.000 like"],
 	["gift", "Gift (visual)"], ["again", "Semua pesan lagi"], ["auto", "Penonton otomatis"],
 	["wave", "Mulai gelombang"], ["heavy", "Ke gelombang berat"], ["breach", "Runtuhkan tembok"],
-	["pause", "Jeda / lanjut"], ["speed", "Kecepatan 1x/4x"], ["reset", "Sesi baru"],
+	["troll", "Panggil troll"], ["pause", "Jeda / lanjut"], ["speed", "Kecepatan 1x/4x"], ["reset", "Sesi baru"],
 ]
 
 
