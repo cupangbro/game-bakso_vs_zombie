@@ -1,5 +1,9 @@
 # Changelog
 
+## Belum dirilis
+- Tetapkan Kampung Nusantara sebagai identitas dunia dan [Duo Kakek konsep A Jawa–Papua](docs/concepts/duo-kakek-a-jawa-papua.png) sebagai acuan visual V02 dan V03 untuk P0. Brontol berlatar Yogyakarta dan Jebrag berlatar Jayapura.
+- Rian memilih [konsep A — Pak Bakso Klasik dan gerobaknya](docs/concepts/pak-bakso-a.png) sebagai acuan visual V01 untuk P0.
+
 ## v0.4 — 27 Desember 2026
 - Damage Duo Kakek dari like dibatasi per gelombang. Angka awal 30% total HP musuh masih usulan; rasio 5 like = 25 damage potensial tetap.
 - Kesulitan tidak diturunkan saat penonton berkurang. Kampung boleh runtuh, tukang bakso bersembunyi sampai tidak ada zombie, lalu membangun kembali dari level 1.
