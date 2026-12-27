@@ -367,3 +367,143 @@ func test_troll_slam_edge() -> void:
 	run(sim, 1.2)
 	equal(troll.pos, start, "pusat area tidak bergeser selama aba-aba")
 	equal([inside.hp, outside.hp], [80, 100], "hanya prajurit di dalam batas yang kena")
+
+
+## Dua prajurit dari ID berbeda, tanpa gelombang.
+func _shield_pair(sim: GameSim, source: Simulator) -> Array[Unit]:
+	sim.waves_enabled = false
+	var pair: Array[Unit] = []
+	for i in 2:
+		var person := source.new_viewer()
+		pair.append(sim.add_test_soldier(person.user_id, person.name, Vector2(-2 + i * 4, -3)))
+	return pair
+
+
+func test_shield_on_twentieth_unique_like() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var pair := _shield_pair(sim, source)
+	var first := source.like(source.viewer(1), 19)
+	equal(sim.submit_event(first), "accepted", "19 like")
+	equal(sim.submit_event(first), "duplicate", "ID event sama")
+	equal([pair[0].shield_likes, sim.shield_ticks_left(pair[0])], [19, 0], "event ganda tidak menambah progres")
+	sim.submit_event(source.like(source.viewer(1), 1))
+	equal([sim.shield_ticks_left(pair[0]), sim.shield_ticks_left(pair[1])], [30, 0], "hanya A berperisai")
+	equal([pair[0].shield_likes, pair[1].shield_likes], [0, 0], "progres A kembali ke 0, B tidak berubah")
+	equal([sim.like_engine.accepted_likes, sim.like_engine.reserve], [20, 100], "saldo komunitas dihitung sekali")
+
+
+func test_shield_blocks_three_seconds_of_all_damage() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var pair := _shield_pair(sim, source)
+	sim.submit_event(source.like(source.viewer(1), 20))
+	# Setiap tick kedua prajurit dipukul 1 HP lewat jalur damage yang sama dengan zombie dan troll.
+	for i in 30:
+		sim.tick()
+		sim._damage(pair[0], 1)
+		sim._damage(pair[1], 1)
+	equal([pair[0].hp, pair[1].hp], [100, 70], "3 detik tanpa damage hanya untuk A")
+	sim.tick()
+	sim._damage(pair[0], 1)
+	equal(pair[0].hp, 99, "damage kembali setelah 3 detik")
+
+
+func test_shield_blocks_bite_and_slam() -> void:
+	for use_troll in [false, true]:
+		var sim := GameSim.new()
+		var source := Simulator.new()
+		var pair := _shield_pair(sim, source)
+		pair[0].pos = Vector2(-0.8, -4)
+		pair[1].pos = Vector2(0.8, -4)
+		if use_troll:
+			sim.add_troll().pos = Vector2(0, -5)
+		else:
+			sim.add_zombie(Vector2(-0.8, -5)).hp = 1000
+			sim.add_zombie(Vector2(0.8, -5)).hp = 1000
+		sim.submit_event(source.like(source.viewer(1), 20))
+		run(sim, 2.5)
+		equal(pair[0].hp, 100, "A terlindung, troll %s" % use_troll)
+		check(pair[1].hp < 100, "B tetap terluka, troll %s" % use_troll)
+		run(sim, 5)
+		check(pair[0].hp < 100, "A terluka lagi setelah perisai habis, troll %s" % use_troll)
+
+
+func test_shield_cooldown_from_activation() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var pair := _shield_pair(sim, source)
+	# Kiriman besar: satu perisai saja dan tidak ada sisa progres.
+	sim.submit_event(source.like(source.viewer(1), 65))
+	equal([sim.shield_ticks_left(pair[0]), pair[0].shield_likes], [30, 0], "kiriman 65 like")
+	run(sim, 29.9)
+	sim.submit_event(source.like(source.viewer(1), 20))
+	equal([sim.shield_ticks_left(pair[0]), pair[0].shield_likes], [0, 0], "belum boleh pada 29,9 detik")
+	equal([sim.like_engine.accepted_likes, sim.like_engine.reserve], [85, 425], "like saat jeda tetap untuk kakek")
+	run(sim, 0.1)
+	sim.submit_event(source.like(source.viewer(1), 19))
+	equal(pair[0].shield_likes, 19, "progres mulai dari 0 pada 30 detik")
+	sim.submit_event(source.like(source.viewer(1), 1))
+	equal(sim.shield_ticks_left(pair[0]), 30, "perisai kedua")
+
+
+func test_shield_after_death_and_reorder() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var pair := _shield_pair(sim, source)
+	sim.submit_event(source.like(source.viewer(2), 15))
+	sim.submit_event(source.like(source.viewer(1), 20))
+	pair[0].hp = 0
+	pair[1].hp = 0
+	run(sim, 0.1)
+	sim.submit_event(source.like(source.viewer(2), 5))
+	run(sim, 10.2)
+	for number in [1, 2]:
+		equal(sim.submit_event(source.chat(source.viewer(number))), "accepted", "pesan ulang")
+	while sim.time < 29.0 and (sim.soldiers.size() < 2 or sim.soldiers[0].state != Unit.State.FIGHTING
+			or sim.soldiers[1].state != Unit.State.FIGHTING):
+		sim.tick()
+	check(sim.time < 29.0, "keduanya kembali bertempur sebelum masa jeda habis")
+	for unit in sim.soldiers:
+		equal([unit.shield_likes, sim.shield_ticks_left(unit)], [0, 0], "avatar baru mulai dari 0")
+	sim.submit_event(source.like(source.viewer(1), 20))
+	equal(sim.shield_ticks_left(sim._user_units["sim-user-1"]), 0, "jeda A tidak hilang karena gugur")
+	sim.submit_event(source.like(source.viewer(2), 20))
+	equal(sim.shield_ticks_left(sim._user_units["sim-user-2"]), 30, "B belum pernah berperisai, jadi boleh")
+
+
+func test_shield_needs_fighting_soldier_and_user_id() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	sim.waves_enabled = false
+	join(sim, source, 1)
+	while sim.soldiers.is_empty() or sim.soldiers[0].state != Unit.State.FIGHTING:
+		sim.submit_event(source.like(source.viewer(1), 1))
+		sim.tick()
+	equal(sim.soldiers[0].shield_likes, 0, "like sebelum bertempur tidak mengisi perisai")
+	var before := sim.like_engine.accepted_likes
+	equal(sim.submit_event({"id": "agregat", "type": "like", "user_id": "", "count": 40}), "accepted", "like tanpa ID pemain")
+	equal([sim.like_engine.accepted_likes - before, sim.soldiers[0].shield_likes], [40, 0], "hanya untuk kakek")
+	equal(sim.submit_event({"id": "x", "type": "chat", "user_id": "", "text": "bakso"}), "invalid", "pesanan tanpa ID pemain")
+
+
+func test_collapse_and_new_session_clear_shield() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var pair := _shield_pair(sim, source)
+	sim.submit_event(source.like(source.viewer(1), 20))
+	sim.submit_event(source.like(source.viewer(2), 12))
+	sim.break_wall()
+	sim.tick()
+	equal(sim.phase, GameSim.Phase.COLLAPSED, "runtuh")
+	equal(sim.shield_cooldown_ticks("sim-user-1"), 0, "jeda dihapus")
+	check(run_until(sim, GameSim.Phase.NORMAL, 120), "dibangun kembali")
+	equal(sim.like_engine.accepted_likes, 32, "saldo komunitas tidak hilang")
+	var again := sim.add_test_soldier("sim-user-2", "Sari", Vector2(0, -3))
+	equal(again.shield_likes, 0, "progres dihapus")
+	var fresh := GameSim.new()
+	var fresh_source := Simulator.new()
+	var fresh_pair := _shield_pair(fresh, fresh_source)
+	equal([fresh_pair[0].shield_likes, fresh.shield_cooldown_ticks("sim-user-1")], [0, 0], "sesi baru")
+	fresh.submit_event(fresh_source.like(fresh_source.viewer(1), 20))
+	equal(fresh.shield_ticks_left(fresh_pair[0]), 30, "sesi baru langsung bisa")

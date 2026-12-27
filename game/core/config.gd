@@ -10,8 +10,13 @@ const DAMAGE_PER_CREDIT := 25
 const THROW_INTERVAL_TICKS := 5 # 500 ms, total untuk kedua kakek
 const THROW_FLIGHT_TICKS := 4
 const THROW_SPLASH_RADIUS := 3.5
-const WAVE_LIKE_PERCENT := 15 # kandidat uji; sebelumnya 30
-const THROW_DAMAGE_CAP := 50 # kandidat uji; sebelumnya 100
+const WAVE_LIKE_PERCENT := 15 # sebelumnya 30
+const THROW_DAMAGE_CAP := 50 # sebelumnya 100
+
+# Perisai dari like per pemain (GDD §6). Baru untuk simulator, belum untuk LIVE.
+const SHIELD_LIKES := 20
+const SHIELD_TICKS := 30 # 3 detik
+const SHIELD_COOLDOWN_TICKS := 300 # 30 detik, dihitung sejak perisai aktif
 
 # Gelombang: tiga tetap, lalu gelombang berat yang membesar sampai kampung runtuh
 const WAVES: Array[int] = [10, 14, 10, 60]
