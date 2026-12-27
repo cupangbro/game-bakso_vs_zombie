@@ -43,7 +43,8 @@ Membangun game interaktif untuk TikTok LIVE yang mampu membuat penonton menjadi 
 
 ## 3. Dunia permainan dan arah visual
 
-- Lokasi: kampung Indonesia dengan gerobak bakso, rumah penduduk, warung, jalan kampung, tembok pertahanan, gerbang, menara, dan hutan tempat monster muncul.
+- **Kampung Nusantara** menjadi identitas dunia yang disetujui. Warga dari berbagai daerah dan latar budaya Indonesia tinggal, berjualan, berteman dan bergotong royong menjaga kampung. Gerobak bakso menjadi tempat mereka bertemu. Kampung mencakup rumah penduduk, warung, jalan kampung, tembok pertahanan, gerbang, menara dan hutan tempat monster muncul.
+- Tampilkan keberagaman melalui pakaian sehari-hari, benda yang dipakai warga dan kisah pribadi. Tinjau motif dan konteks penggunaannya bersama rujukan budaya sebelum pemodelan. Humor muncul dari kepribadian, persahabatan dan improvisasi warga. Saat variasi avatar pelanggan dikembangkan, setiap penampilan memiliki kesempatan dan kekuatan dasar yang setara. Variasi pelanggan mengikuti tahapan di §15.
 - Gaya: stylized 3D cartoon/low-poly, komedi, cerah, siluet mudah dikenali di layar HP. Siang dan malam dapat berganti.
 - Zombie: pendekatan humor dan keterbacaan bentuk ala genre tower defense kartun, termasuk inspirasi umum dari Plants vs. Zombies; **tidak** meniru karakter spesifik, pakaian, siluet, animasi, nama, artwork, UI, musik, atau level game tersebut.
 - Jangan mengambil karakter dari Upin & Ipin, atau kartun/game lain. Dua kakek tidak menggunakan nama atau desain karakter existing, termasuk Atuk Somad.
@@ -504,6 +505,15 @@ Desain berikut adalah brief untuk model 3D; bukan model siap Blender atau nama y
 | Z04 | Tameng | Gemuk biru, panci warna-warni, papan potong sebagai perisai | biru/merah | tameng, stagger |
 | Z05 | Gembul | Bulat jingga, lengan besar, kaki pendek, ekspresi mengantuk | oranye/coklat | pukul tembok, stumble |
 | B01 | Giant Troll Grumblok | Batu ungu, lumut bahu, hidung bulat, alis batu, lengan besar | ungu/lumut | reveal, telegraph, slam, kalah komedi |
+
+**V01 — [Pak Bakso Klasik, konsep A](concepts/pak-bakso-a.png)** disetujui Rian untuk P0. Pertahankan peci hitam, kumis tebal, pipi bulat, baju krem, celemek teal, syal oranye dan sendok kuah besar. Gerobak kayu memakai atap pelana teal, lis krem bergelombang bertepi merah, roda teal, etalase kaca dan motif mangkuk ayam jago. Gunakan gambar ini sebagai acuan pemodelan 3D. Konsep dibuat dengan OpenAI ImageGen untuk proyek ini. Status lisensi aset produksi perlu diperiksa saat integrasi.
+
+**V02 dan V03 — [Duo Kakek, konsep A Jawa–Papua](concepts/duo-kakek-a-jawa-papua.png)** disetujui sebagai acuan visual P0. Keduanya sahabat dan tetangga di Kampung Nusantara. Gunakan bentuk bulat, ekspresi wajah dan material matte yang konsisten dengan Pak Bakso Klasik. Pertahankan perbedaan tinggi dan lebar tubuh agar keduanya mudah dikenali di layar vertikal.
+
+- **Brontol (kiri) — Yogyakarta.** Mantan penjaga sekolah yang teliti. Ia menghitung sandal cadangan sebelum bertugas. Siluetnya pendek dan bulat, dengan kumis putih melengkung, kacamata bundar, baju jingga bergaris lurik, sarung kotak-kotak warna plum dan sandal jepit merah. [Rujukan surjan dan lurik Yogyakarta](https://www.indonesia.travel/id/id/travel-ideas/culture/surjan-and-jarik-yogyakarta)
+- **Jebrag (kanan) — Jayapura.** Mantan mekanik yang gemar berimprovisasi. Ia menyeimbangkan baskom aluminium di telapak tangan sambil bercanda dengan Brontol. Siluetnya tinggi dan kurus, dengan rambut putih keriting, janggut lancip, ikat kepala kuning, kemeja turquoise, celana longgar navy dan tas noken. [Rujukan noken Papua](https://www.indonesia.travel/id/id/travel-ideas/culture/noken-bag)
+
+Gambar Duo Kakek dibuat dengan OpenAI ImageGen menggunakan konsep Pak Bakso A sebagai acuan gaya. Detail busana dan noken pada gambar adalah interpretasi artistik untuk ditinjau sebelum pemodelan 3D. Sandal dan baskom pada gambar merupakan acuan prop kosmetik sesuai §6.
 
 **Aset visual:** tiga konsep lineup (hero/customer, tujuh mutasi, enam musuh) dibuat sebagai concept art dan disertakan dalam paket review; bukan model rigged, texture sheet, atau aset yang siap pakai. Untuk produksi, gunakan modular rig (pelanggan/prajurit berbagi rig sejauh memungkinkan), model LOD0 dan LOD1, UV atlas, animasi loop dan hit reaction tanpa darah. Buat prop list gerobak, mangkuk, sendok, sandal, gayung, baskom, piring, pagar, gerbang, bunker, serta floating damage text. Semua ilustrasi harus ditinjau konsistensi dan orisinalitasnya.
 

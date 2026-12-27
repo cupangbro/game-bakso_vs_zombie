@@ -20,6 +20,10 @@
 - Perbaikan dari review: status antrean dipisah dari ucapan gift, gift menjalankan animasi mutasi kosmetik, HUD memisahkan cadangan like dari kredit berikutnya, dan jendela dibuka tegak 9:16.
 - Asumsi yang belum disetujui tercatat di `game/README.md`. GDD v0.4 tidak berubah.
 
+## Konsep visual P0 — 27 Desember 2026
+- Tetapkan Kampung Nusantara sebagai identitas dunia dan [Duo Kakek konsep A Jawa–Papua](docs/concepts/duo-kakek-a-jawa-papua.png) sebagai acuan visual V02 dan V03 untuk P0. Brontol berlatar Yogyakarta dan Jebrag berlatar Jayapura.
+- Rian memilih [konsep A — Pak Bakso Klasik dan gerobaknya](docs/concepts/pak-bakso-a.png) sebagai acuan visual V01 untuk P0.
+
 ## v0.4 — 27 Desember 2026
 - Damage Duo Kakek dari like dibatasi per gelombang. Angka awal 30% total HP musuh masih usulan; rasio 5 like = 25 damage potensial tetap.
 - Kesulitan tidak diturunkan saat penonton berkurang. Kampung boleh runtuh, tukang bakso bersembunyi sampai tidak ada zombie, lalu membangun kembali dari level 1.
