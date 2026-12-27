@@ -34,7 +34,7 @@ godot --path game --resolution 1080x1920 -- --scenario=30v30 --seconds=60
 godot --path game -- --scenario=likes100k
 ```
 
-Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `batas` menempatkan Akbar tepat di dalam dan Sari tepat di luar area hantaman troll; hanya HP Akbar yang turun. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
 
 ## Susunan kode
 

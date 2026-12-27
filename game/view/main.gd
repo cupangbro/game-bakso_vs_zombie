@@ -1,6 +1,6 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
+## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
@@ -92,6 +92,15 @@ func _start_scenario() -> void:
 			for i in 14:
 				sim.submit_event(source.chat(source.new_viewer()))
 			sim.wave_number = 3
+		"batas":
+			# Satu prajurit tepat di dalam dan satu tepat di luar area hantaman troll.
+			sim.waves_enabled = false
+			sim.add_troll().pos = Vector2(0, -4.0)
+			sim.fx.clear() # tanpa spanduk yang menutupi troll
+			for i in 2:
+				var person := source.new_viewer()
+				var gap := Config.TROLL_SLAM_RADIUS + (-0.05 if i == 0 else 0.05)
+				sim.add_test_soldier(person.user_id, person.name, Vector2(gap * (i * 2 - 1), -4.0))
 		"demo", "runtuh":
 			_auto = _args.scenario == "demo"
 			for i in 12:

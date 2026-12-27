@@ -26,8 +26,10 @@ var _vendor: MeshInstance3D
 var _projectiles: Array[Dictionary] = []
 var _puffs: Array[Dictionary] = []
 var _puff_mesh: SphereMesh
-var _warning_mesh: CylinderMesh
-var _warning_material: StandardMaterial3D
+var _warning_fill: CylinderMesh
+var _warning_edge: TorusMesh
+var _warning_fill_material: StandardMaterial3D
+var _warning_edge_material: StandardMaterial3D
 var _warnings := {}
 var _shake := 0.0
 var _attack_flash := {}
@@ -47,14 +49,28 @@ func _build_meshes() -> void:
 	_meshes["soldier"] = Models.soldier(false)
 	_meshes["soldier_gold"] = Models.soldier(true)
 	_meshes["zombie"] = Models.zombie()
-	_meshes["troll"] = Models.troll()
-	_warning_mesh = Models.tube(Config.TROLL_SLAM_RADIUS, Config.TROLL_SLAM_RADIUS, 0.04)
-	_warning_mesh.radial_segments = 32
-	_warning_material = StandardMaterial3D.new()
-	_warning_material.albedo_color = Color(0.95, 0.12, 0.08, 0.55)
-	_warning_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_warning_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for pose in ["siaga", "ancang", "hantam"]:
+		_meshes["troll_" + pose] = Models.troll(pose)
+	# Tepi luar garis tepat di radius damage; isiannya yang bertambah sampai hantaman.
+	_warning_edge = TorusMesh.new()
+	_warning_edge.outer_radius = Config.TROLL_SLAM_RADIUS
+	_warning_edge.inner_radius = Config.TROLL_SLAM_RADIUS - 0.2
+	_warning_edge.rings = 48
+	_warning_edge.ring_segments = 6
+	_warning_fill = Models.tube(Config.TROLL_SLAM_RADIUS, Config.TROLL_SLAM_RADIUS, 0.04)
+	_warning_fill.radial_segments = 48
+	_warning_edge_material = _flat_material(Color(1.0, 0.1, 0.05))
+	_warning_fill_material = _flat_material(Color(0.95, 0.12, 0.08, 0.45))
 	_puff_mesh = Models.ball(0.35)
+
+
+func _flat_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if color.a < 1.0:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
 
 
 func _build_scene() -> void:
@@ -203,7 +219,7 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		node.visible = true
 		node.rotation = Vector3(0, 0.0 if unit.is_zombie else PI, 0)
 		_unit_nodes[unit.id] = node
-	var key := "troll" if unit.is_troll else "zombie"
+	var key := "troll_" + _troll_pose(unit) if unit.is_troll else "zombie"
 	if unit.is_soldier():
 		key = "soldier_gold" if unit.gift_look else "soldier"
 	elif not unit.is_zombie:
@@ -214,6 +230,8 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	var facing := moved
 	if moved.length_squared() < 0.0001 and unit.target != null:
 		facing = (unit.target as Unit).pos - unit.pos
+	if unit.is_troll and _troll_pose(unit) != "siaga":
+		facing = Vector2.DOWN # menghadap kamera supaya kepalannya selalu terlihat
 	if facing.length_squared() > 0.0001:
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(facing.x, facing.y), minf(1.0, delta * 10))
 	var phase := _clock * 9.0 + unit.id * 1.7
@@ -241,22 +259,35 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	node.scale = Vector3.ONE * size
 
 
-## Aba-aba hantaman: badan condong ke belakang dan lingkaran merah di tanah.
+func _troll_pose(unit: Unit) -> String:
+	if unit.timer > 0.0:
+		return "ancang"
+	# attack_timer mulai dihitung saat aba-aba, jadi hantaman jatuh setelah TROLL_WINDUP.
+	if unit.attack_timer > Config.TROLL_SLAM_INTERVAL - Config.TROLL_WINDUP - Config.TROLL_RECOVER:
+		return "hantam"
+	return "siaga"
+
+
+## Aba-aba hantaman: kepalan terangkat dan batas area penuh sejak awal, isian merah membesar.
 func _update_troll(unit: Unit, node: MeshInstance3D) -> void:
 	if unit.timer <= 0.0:
 		_clear_warning(unit.id)
 		return
 	var progress := 1.0 - unit.timer / Config.TROLL_WINDUP
-	node.rotation.x = -0.45 * progress
-	node.position.y += 0.35 * progress
+	node.rotation.x = -0.15
 	if not _warnings.has(unit.id):
-		var ring := _add(_warning_mesh, Vector3.ZERO)
-		ring.material_override = _warning_material
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_warnings[unit.id] = ring
-	var warning: MeshInstance3D = _warnings[unit.id]
+		var root := Node3D.new()
+		add_child(root)
+		for part in [[_warning_edge, _warning_edge_material], [_warning_fill, _warning_fill_material]]:
+			var ring := MeshInstance3D.new()
+			ring.mesh = part[0]
+			ring.material_override = part[1]
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(ring)
+		_warnings[unit.id] = root
+	var warning: Node3D = _warnings[unit.id]
 	warning.position = Vector3(node.position.x, 0.05, node.position.z)
-	warning.scale = Vector3(0.3 + 0.7 * progress, 1.0, 0.3 + 0.7 * progress)
+	(warning.get_child(1) as Node3D).scale = Vector3(maxf(progress, 0.05), 1.0, maxf(progress, 0.05))
 
 
 func _clear_warning(id: int) -> void:

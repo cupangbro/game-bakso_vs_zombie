@@ -21,6 +21,8 @@ var show_fps := false
 var _font: Font
 var _numbers: Array[Dictionary] = []
 var _feed: Array[Dictionary] = []
+var _boss_boxes := {}
+var _taken: Array[Rect2] = []
 var _banner := ""
 var _banner_age := 99.0
 
@@ -36,9 +38,9 @@ func setup(game: GameSim, view: WorldView) -> void:
 func handle_fx(item: Dictionary) -> void:
 	match item.type:
 		"hit":
-			_add_number(item.pos, item.amount, 34, Color.WHITE)
+			_add_number(item, 34, Color.WHITE)
 		"throw_hit":
-			_add_number(item.pos, item.amount, 56, Color(1.0, 0.85, 0.25))
+			_add_number(item, 56, Color(1.0, 0.85, 0.25))
 		"joined":
 			_add_feed("%s pesan bakso" % item.name)
 		"gift":
@@ -74,13 +76,23 @@ func _add_feed(text: String) -> void:
 
 
 ## Damage dalam 0,3 detik di titik yang berdekatan digabung menjadi satu angka.
-func _add_number(at: Vector2, amount: int, font_size: int, color: Color) -> void:
+## Damage ke troll dikumpulkan lebih lama dan ditulis di samping namanya.
+func _add_number(item: Dictionary, font_size: int, color: Color) -> void:
+	var at: Vector2 = item.pos
+	var amount: int = item.amount
+	var boss: Unit = item.target if item.target.is_troll else null
 	for number in _numbers:
+		if boss != null and number.boss == boss and number.age < 0.8:
+			number.amount += amount
+			number.color = color if font_size > 50 else number.color
+			return
+		if boss != null or number.boss != null:
+			continue
 		if number.size == font_size and number.age < 0.3 and number.pos.distance_to(at) < 1.6:
 			number.amount += amount
 			return
 	if _numbers.size() < 30:
-		_numbers.append({"pos": at, "amount": amount, "size": font_size, "color": color, "age": 0.0})
+		_numbers.append({"pos": at, "amount": amount, "size": font_size, "color": color, "age": 0.0, "boss": boss})
 
 
 func refresh(tick_alpha: float, delta: float) -> void:
@@ -97,6 +109,7 @@ func refresh(tick_alpha: float, delta: float) -> void:
 func _draw() -> void:
 	if sim == null:
 		return
+	_place_boss_boxes()
 	_draw_units()
 	_draw_numbers()
 	_draw_trolls()
@@ -107,8 +120,23 @@ func _draw() -> void:
 		_text_center(_banner, Vector2(540, 610), int(74 * pop) + 1, Color(1.0, 0.9, 0.35), 18)
 
 
+## Ruang nama dan bar troll dipesan lebih dulu, sebelum label pemain.
+func _place_boss_boxes() -> void:
+	_boss_boxes.clear()
+	for zombie in sim.zombies:
+		if not zombie.is_troll or zombie.hp <= 0:
+			continue
+		var at := _screen(zombie, 6.4)
+		var box := Rect2(at.x - 131, maxf(at.y, SAFE_TOP + 322.0), 262, 64)
+		for other in _boss_boxes.values():
+			if other.intersects(box):
+				box.position.y = other.end.y + 6
+		_boss_boxes[zombie.id] = box
+
+
 func _draw_units() -> void:
-	var taken: Array[Rect2] = []
+	var taken := _taken
+	taken.assign(_boss_boxes.values())
 	for zombie in sim.zombies:
 		if zombie.is_troll:
 			continue
@@ -125,7 +153,9 @@ func _draw_units() -> void:
 	for unit in people:
 		if unit.is_soldier() and unit.hp < unit.max_hp:
 			var at := _screen(unit, 2.35)
-			_bar(Rect2(at.x - 32, at.y, 64, 9), float(unit.hp) / unit.max_hp, Color(0.35, 0.85, 0.4))
+			var bar := Rect2(at.x - 32, at.y, 64, 9)
+			if not _boss_boxes.values().any(func(box: Rect2) -> bool: return box.intersects(bar)):
+				_bar(bar, float(unit.hp) / unit.max_hp, Color(0.35, 0.85, 0.4))
 	for unit in people:
 		var lift := sin((1.0 - unit.gift_timer / Config.MUTATE_TIME) * PI) * 2.2 if unit.gift_timer > 0.0 else 0.0
 		var at := _screen(unit, 2.35 + lift)
@@ -145,20 +175,38 @@ func _draw_units() -> void:
 ## Troll digambar terakhir supaya bar dan namanya tidak tertutup nama prajurit.
 func _draw_trolls() -> void:
 	for zombie in sim.zombies:
-		if zombie.is_troll and zombie.hp > 0:
-			var at := _screen(zombie, 5.2)
-			at.y = maxf(at.y, SAFE_TOP + 360.0)
-			_text_center("Grumblok", at + Vector2(0, -10), 36, Color(0.9, 0.75, 1.0), 12)
-			_bar(Rect2(at.x - 95, at.y, 190, 18), float(zombie.hp) / zombie.max_hp, Color(0.66, 0.36, 0.86))
+		if _boss_boxes.has(zombie.id):
+			var box: Rect2 = _boss_boxes[zombie.id]
+			_outlined("Grumblok", Vector2(box.position.x + 6, box.position.y + 34), 36, Color(0.9, 0.75, 1.0), 12)
+			_bar(Rect2(box.position.x + 6, box.end.y - 20, 250, 16), float(zombie.hp) / zombie.max_hp, Color(0.66, 0.36, 0.86))
 
 
 func _draw_numbers() -> void:
 	for number in _numbers:
+		if number.boss != null:
+			if not _boss_boxes.has(number.boss.id):
+				continue
+			var box: Rect2 = _boss_boxes[number.boss.id]
+			_text_right("-%d" % number.amount, Vector2(box.end.x - 6, box.position.y + 34), 36, number.color, 10)
+			continue
 		var at := world.camera.unproject_position(Vector3(number.pos.x, 2.0, number.pos.y))
-		at.y -= 40 + number.age * 70
+		if not number.has("shift"):
+			number.shift = _free_shift(at, number.size)
+		at.y -= 40 + number.age * 70 + number.shift
 		var color: Color = number.color
 		color.a = clampf(2.2 - number.age * 2.4, 0, 1)
 		_text_center("-%d" % number.amount, at, number.size, color, 12)
+
+
+## Angka damage baru naik sampai tidak menimpa nama, bar troll, atau angka lain.
+func _free_shift(at: Vector2, font_size: int) -> float:
+	var rect := Rect2(at.x - font_size, at.y - 40 - font_size, font_size * 2.0, font_size)
+	for i in 5:
+		if not _taken.any(func(other: Rect2) -> bool: return other.intersects(rect)):
+			break
+		rect.position.y -= 34
+	_taken.append(rect)
+	return at.y - 40 - font_size - rect.position.y
 
 
 func _draw_status() -> void:
@@ -244,9 +292,9 @@ func _text(text: String, at: Vector2, font_size: int, color: Color) -> void:
 	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
-func _text_right(text: String, at: Vector2, font_size: int, color: Color) -> void:
+func _text_right(text: String, at: Vector2, font_size: int, color: Color, outline := 0) -> void:
 	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	_text(text, at - Vector2(width, 0), font_size, color)
+	_outlined(text, at - Vector2(width, 0), font_size, color, outline)
 
 
 func _text_center(text: String, at: Vector2, font_size: int, color: Color, outline: int) -> void:

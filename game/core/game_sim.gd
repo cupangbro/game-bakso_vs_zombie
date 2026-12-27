@@ -454,7 +454,7 @@ func _fight(unit: Unit, dt: float) -> void:
 		unit.attack_timer = Config.ATTACK_INTERVAL
 		var dealt := _damage(target, Config.SOLDIER_DAMAGE)
 		if dealt > 0:
-			_emit("hit", {"unit": unit, "pos": target.pos, "amount": dealt})
+			_emit("hit", {"unit": unit, "target": target, "pos": target.pos, "amount": dealt})
 
 
 func _pick_target(unit: Unit) -> Unit:
@@ -635,7 +635,7 @@ func _apply_throw(packet: int, target: Unit) -> int:
 		var dealt := _damage(zombie, left)
 		left -= dealt
 		if dealt > 0:
-			_emit("throw_hit", {"pos": zombie.pos, "amount": dealt})
+			_emit("throw_hit", {"target": zombie, "pos": zombie.pos, "amount": dealt})
 		if left == 0:
 			break
 	return packet - left
