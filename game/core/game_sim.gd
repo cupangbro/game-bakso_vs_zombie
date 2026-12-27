@@ -117,18 +117,22 @@ func _join(user_id: String, safe_name: String, gift_look: bool) -> String:
 	return "accepted"
 
 
-## P0 memakai GIFT_VISUAL_ONLY: penampilan emas dan ucapan, tanpa perubahan statistik.
+## P0 memakai GIFT_VISUAL_ONLY: mutasi kosmetik dan ucapan, tanpa perubahan statistik.
+## Ucapan terima kasih selalu tampil. Nilai kembali adalah status masuk antrean, jadi
+## pengirim baru bisa mendapat "full" atau "cooldown".
 func _on_gift(user_id: String, safe_name: String) -> String:
 	_emit("gift", {"name": safe_name, "user_id": user_id})
 	if _user_units.has(user_id):
-		(_user_units[user_id] as Unit).gift_look = true
+		var unit := _user_units[user_id] as Unit
+		if unit.gift_timer <= 0.0:
+			unit.gift_timer = Config.MUTATE_TIME
+			_emit("gift_mutate", {"unit": unit, "pos": unit.pos})
 		return "accepted"
 	for entry in pending:
 		if entry.user_id == user_id:
 			entry.gift_look = true
 			return "accepted"
-	_join(user_id, safe_name, true)
-	return "accepted"
+	return _join(user_id, safe_name, true)
 
 
 # --- Kontrol operator ------------------------------------------------------
@@ -158,6 +162,11 @@ func tick() -> void:
 	phase_time += dt
 	for unit in customers + soldiers + zombies:
 		unit.prev_pos = unit.pos
+		if unit.gift_timer > 0.0:
+			unit.gift_timer = maxf(0.0, unit.gift_timer - dt)
+			# Tampilan baru muncul di puncak animasi.
+			if unit.gift_timer <= Config.MUTATE_TIME / 2.0:
+				unit.gift_look = true
 	match phase:
 		Phase.NORMAL:
 			if waves_enabled and phase_time >= (Config.FIRST_WAVE_DELAY if wave_number == 1 else Config.WAVE_REST):
@@ -196,9 +205,10 @@ func heavy_wave() -> bool:
 	return wave_number >= Config.WAVES.size()
 
 
+## Jatah damage gelombang ini habis. Like baru tetap dihitung dan masuk cadangan.
 func grandpas_resting() -> bool:
 	return phase in [Phase.UNDER_ATTACK, Phase.CRITICAL] and like_engine.wave_budget == 0 \
-			and like_engine.reserve >= Config.DAMAGE_PER_CREDIT
+			and like_engine.in_flight == 0
 
 
 func _set_phase(next: Phase) -> void:
@@ -608,7 +618,7 @@ func _collapse() -> void:
 	for unit in customers:
 		_user_units.erase(unit.user_id)
 		_pending_users[unit.user_id] = true
-		returning.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look})
+		returning.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0})
 	customers.clear()
 	pending = returning + pending
 	_cooldowns.clear()

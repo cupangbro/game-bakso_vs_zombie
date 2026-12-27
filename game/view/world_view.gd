@@ -125,6 +125,9 @@ func handle_fx(item: Dictionary) -> void:
 			_puff(item.pos, Color(0.98, 0.85, 0.7))
 		"mutate":
 			_puff(item.pos, Color(1.0, 0.85, 0.3))
+		"gift_mutate":
+			for offset in [Vector2(-0.6, 0), Vector2(0.6, 0), Vector2(0, 0.6)]:
+				_puff(item.pos + offset, Color(1.0, 0.85, 0.3), 1.2)
 		"throw_hit":
 			_puff(item.pos, Color(1.0, 0.95, 0.8), 0.6)
 		"phase":
@@ -206,6 +209,11 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		size *= 1.0 + sin(unit.timer / Config.MUTATE_TIME * PI) * 0.5
 	elif unit.state == Unit.State.EATING:
 		size *= 1.0 + sin(phase) * 0.04
+	if unit.gift_timer > 0.0:
+		var progress := 1.0 - unit.gift_timer / Config.MUTATE_TIME
+		size *= 1.0 + sin(progress * PI) * 0.7
+		node.position.y += sin(progress * PI) * 0.8
+		node.rotation.y += delta * 14.0
 	node.scale = Vector3.ONE * size
 
 

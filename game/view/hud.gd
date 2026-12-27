@@ -112,13 +112,18 @@ func _draw_units() -> void:
 			_bar(Rect2(at.x - 22, at.y + 14, 44, 6), float(zombie.hp) / zombie.max_hp, Color(0.95, 0.35, 0.3))
 	# Yang terdekat ke kamera mendapat nama lebih dulu; nama yang bertumpuk dilewati.
 	var people := sim.soldiers + sim.customers
-	people.sort_custom(func(a: Unit, b: Unit) -> bool: return a.pos.y > b.pos.y)
+	# Pengirim gift yang sedang bermutasi selalu didahulukan.
+	people.sort_custom(func(a: Unit, b: Unit) -> bool:
+		if (a.gift_timer > 0.0) != (b.gift_timer > 0.0):
+			return a.gift_timer > 0.0
+		return a.pos.y > b.pos.y)
 	for unit in people:
 		if unit.is_soldier() and unit.hp < unit.max_hp:
 			var at := _screen(unit, 2.35)
 			_bar(Rect2(at.x - 32, at.y, 64, 9), float(unit.hp) / unit.max_hp, Color(0.35, 0.85, 0.4))
 	for unit in people:
-		var at := _screen(unit, 2.35)
+		var lift := sin((1.0 - unit.gift_timer / Config.MUTATE_TIME) * PI) * 2.2 if unit.gift_timer > 0.0 else 0.0
+		var at := _screen(unit, 2.35 + lift)
 		var width := _font.get_string_size(unit.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 		var rect := Rect2(at.x - width / 2 - 5, at.y - 38, width + 10, 36)
 		var free := true
@@ -160,17 +165,17 @@ func _draw_status() -> void:
 	_text_center("Zombie %d" % enemies, Vector2(540, y + 164), 34, INK, 0)
 	_text_right("Antre %d" % (sim.pending.size() + sim.customers.size()), Vector2(1024, y + 164), 34, INK)
 
-	# Tenaga kakek
+	# Tenaga kakek: total like, cadangan damage, dan sisa menuju kredit berikutnya terpisah.
 	var engine := sim.like_engine
-	draw_style_box(_panel(), Rect2(30, y + 208, 1020, 62))
-	var info := "Like %s   Tenaga kakek %s" % [_short(engine.accepted_likes), _short(engine.reserve)]
-	_text(info, Vector2(56, y + 251), 32, INK)
-	var note := "%d/5 menuju lemparan" % engine.remainder
-	if sim.grandpas_resting():
-		note = "Kakek istirahat"
-	_text_right(note, Vector2(1024, y + 251), 28, Color(0.45, 0.3, 0.15))
+	var resting := sim.grandpas_resting()
+	draw_style_box(_panel(), Rect2(30, y + 208, 1020, 108 if resting else 62))
+	_text("Like %s" % _thousands(engine.accepted_likes), Vector2(56, y + 250), 30, INK)
+	_text_center("Cadangan kakek %s" % _thousands(engine.reserve), Vector2(540, y + 250), 30, INK, 0)
+	_text_right("Kredit baru %d/%d" % [engine.remainder, Config.LIKES_PER_CREDIT], Vector2(1024, y + 250), 30, INK)
+	if resting:
+		_text_center("Kakek istirahat. Like tetap dihitung, tenaga disimpan!", Vector2(540, y + 296), 32, Color(0.7, 0.2, 0.12), 0)
 	if show_fps:
-		_outlined("%d FPS" % Engine.get_frames_per_second(), Vector2(40, y + 316), 30, Color.WHITE, 8)
+		_outlined("%d FPS" % Engine.get_frames_per_second(), Vector2(40, y + 366), 30, Color.WHITE, 8)
 
 
 func _phase_text() -> String:
@@ -182,26 +187,30 @@ func _phase_text() -> String:
 
 func _draw_feed() -> void:
 	var y := SAFE_BOTTOM
-	draw_style_box(_panel(), Rect2(30, y, 1020, 104))
+	draw_style_box(_panel(), Rect2(30, y, 1020, 144))
 	var hint := "Tulis \"bakso\" untuk ikut, tap layar untuk bantu kakek"
 	if not sim.is_village_open():
 		hint = "Tulis \"bakso\", pesananmu dilayani saat warung buka"
 	_text_center(hint, Vector2(540, y + 44), 34, INK, 0)
-	if not _feed.is_empty():
-		var color := Color(0.62, 0.25, 0.1, clampf(6.0 - _feed[0].age, 0, 1))
-		_text_center(_feed[0].text, Vector2(540, y + 88), 32, color, 0)
+	# Dua kabar terakhir, supaya ucapan gift tidak tertutup status antrean.
+	for i in mini(2, _feed.size()):
+		var color := Color(0.62, 0.25, 0.1, clampf(6.0 - _feed[i].age, 0, 1))
+		_text_center(_feed[i].text, Vector2(540, y + 88 + i * 40), 32, color, 0)
 
 
 func _screen(unit: Unit, height: float) -> Vector2:
 	return world.camera.unproject_position(world.unit_world_position(unit, alpha) + Vector3.UP * height)
 
 
-func _short(value: int) -> String:
-	if value >= 1000000:
-		return "%.1f jt" % (value / 1000000.0)
-	if value >= 10000:
-		return "%.1f rb" % (value / 1000.0)
-	return str(value)
+## 499700 menjadi "499.700".
+func _thousands(value: int) -> String:
+	var digits := str(value)
+	var result := ""
+	for i in digits.length():
+		if i > 0 and (digits.length() - i) % 3 == 0:
+			result += "."
+		result += digits[i]
+	return result
 
 
 func _panel() -> StyleBoxFlat:

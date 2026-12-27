@@ -18,6 +18,8 @@ var target: RefCounted = null
 var attackers := 0
 var slot := -1
 var gift_look := false
+## Sisa waktu animasi mutasi kosmetik. Tidak mengubah state atau statistik.
+var gift_timer := 0.0
 
 
 func is_soldier() -> bool:

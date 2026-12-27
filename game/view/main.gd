@@ -1,6 +1,6 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
+## Argumen setelah `--`: --scenario=30v30|likes100k|gift|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
@@ -26,12 +26,14 @@ var _args := {}
 var _elapsed := 0.0
 var _frame_times: Array[float] = []
 var _shot_taken := false
+var _script_done := false
 
 
 func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var pair := argument.trim_prefix("--").split("=")
 		_args[pair[0]] = pair[1] if pair.size() > 1 else ""
+	_fit_window()
 	sfx = Sfx.new()
 	add_child(sfx)
 	_new_session()
@@ -43,6 +45,19 @@ func _ready() -> void:
 	panel.action.connect(_on_action)
 	panel.visible = not _args.has("scenario") or _args.has("panel")
 	_start_scenario()
+
+
+## Memaksa jendela tegak 9:16 yang muat di layar, kecuali ukuran diminta lewat --resolution.
+func _fit_window() -> void:
+	if DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor() \
+			or OS.get_cmdline_args().has("--resolution"):
+		return
+	var window := get_window()
+	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
+	var height := int(area.size.y * 0.88)
+	window.mode = Window.MODE_WINDOWED
+	window.size = Vector2i(roundi(height * 9.0 / 16.0), height)
+	window.position = area.position + (area.size - window.size) / 2
 
 
 func _new_session() -> void:
@@ -68,6 +83,10 @@ func _start_scenario() -> void:
 			_refill_battle()
 		"likes100k":
 			sim.submit_event(source.like(source.new_viewer(), 100000))
+		"gift":
+			sim.waves_enabled = false
+			for i in 3:
+				sim.submit_event(source.chat(source.new_viewer()))
 		"demo", "runtuh":
 			_auto = _args.scenario == "demo"
 			for i in 12:
@@ -96,6 +115,7 @@ func _process(delta: float) -> void:
 			_accumulator -= Config.TICK
 			if _args.get("scenario", "") == "30v30":
 				_refill_battle()
+			_scripted_events()
 			if _auto:
 				_simulate_audience()
 			sim.tick()
@@ -108,6 +128,22 @@ func _process(delta: float) -> void:
 	hud.refresh(alpha, view_delta)
 	if _args.has("seconds"):
 		_measure(delta)
+
+
+## Kelanjutan skenario yang bergantung pada keadaan permainan.
+func _scripted_events() -> void:
+	if _script_done:
+		return
+	match _args.get("scenario", ""):
+		"likes100k":
+			# Like tambahan setelah jatah 300 damage habis.
+			if sim.grandpas_resting():
+				_script_done = true
+				sim.submit_event(source.like(source.viewer(1), 7))
+		"gift":
+			if sim.time >= 20.0:
+				_script_done = true
+				sim.submit_event(source.gift(source.viewer(2)))
 
 
 func _simulate_audience() -> void:
@@ -131,7 +167,7 @@ func _route_fx() -> void:
 			"throw_hit": sfx.play("impact")
 			"wall_hit": sfx.play("wall", 0.25)
 			"hit": sfx.play("impact", 0.3)
-			"mutate": sfx.play("mutate")
+			"mutate", "gift_mutate": sfx.play("mutate")
 			"joined": sfx.play("join")
 			"wave_won": sfx.play("win")
 			"phase":

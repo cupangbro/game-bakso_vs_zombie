@@ -34,7 +34,7 @@ godot --path game --resolution 1080x1920 -- --scenario=30v30 --seconds=60
 godot --path game -- --scenario=likes100k
 ```
 
-Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 300 damage habis, sehingga cadangan menjadi 499.725 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
 
 ## Susunan kode
 

@@ -237,8 +237,55 @@ func test_gift_is_visual_only() -> void:
 	sim.submit_event(event)
 	equal(sim.submit_event(event), "duplicate", "gift diulang")
 	var soldier := sim.soldiers[0]
-	check(soldier.gift_look, "penampilan berubah")
+	check(soldier.gift_timer > 0.0 and not soldier.gift_look, "animasi berjalan sebelum tampilan berubah")
+	equal(soldier.state, Unit.State.FIGHTING, "tetap bertempur selama animasi")
+	run(sim, 2)
+	check(soldier.gift_look and soldier.gift_timer == 0.0, "tampilan baru setelah animasi")
 	equal([soldier.hp, soldier.max_hp, sim.soldiers.size()], [100, 100, 1], "statistik tetap")
+
+
+func test_gift_reports_queue_status() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	join(sim, source, Config.MAX_PENDING)
+	sim.fx.clear()
+	equal(sim.submit_event(source.gift(source.new_viewer())), "full", "gift penonton baru saat penuh")
+	equal(sim.pending.size(), Config.MAX_PENDING, "antrean tidak bertambah")
+	equal(sim.fx.map(func(item: Dictionary) -> String: return item.type), ["gift", "notice"], "ucapan dan status terpisah")
+	equal(sim.submit_event(source.gift(source.viewer(1))), "accepted", "gift penonton yang sudah antre")
+	check(sim.pending[0].gift_look, "reaksi visual untuk yang sudah antre")
+
+
+func test_gift_during_cooldown() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	var source := Simulator.new()
+	var person := source.new_viewer()
+	sim.submit_event(source.chat(person))
+	run(sim, 30)
+	sim.soldiers[0].hp = 0
+	run(sim, 0.1)
+	equal(sim.submit_event(source.gift(person)), "cooldown", "gift saat masa tunggu")
+	run(sim, 11)
+	equal(sim.submit_event(source.gift(person)), "accepted", "gift setelah masa tunggu")
+
+
+func test_likes_after_wave_limit_are_saved() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var person := source.new_viewer()
+	sim.submit_event(source.like(person, 100000))
+	run_until(sim, GameSim.Phase.UNDER_ATTACK, 60)
+	for i in 600:
+		if sim.grandpas_resting():
+			break
+		sim.tick()
+	check(sim.grandpas_resting(), "status istirahat setelah 300 damage")
+	sim.submit_event(source.like(person, 7))
+	equal([sim.like_engine.accepted_likes, sim.like_engine.reserve, sim.like_engine.remainder],
+			[100007, 499725, 2], "like baru tersimpan")
+	run(sim, 5)
+	equal(sim.like_engine.applied_total, 300, "batas gelombang tetap")
 
 
 func test_caps_hold_under_load() -> void:
