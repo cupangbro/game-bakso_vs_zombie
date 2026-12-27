@@ -64,6 +64,7 @@ const TROLL_RADIUS := 1.2
 const TROLL_FIGHT_Y := -5.2 # maju dulu sampai sini agar badannya tidak tertutup HUD
 const TROLL_SLAM_INTERVAL := 3.0
 const TROLL_WINDUP := 0.9
+const TROLL_RECOVER := 0.5 # hanya pose; kepalan tertahan setelah hantaman
 const TROLL_SLAM_RADIUS := 2.6
 const TROLL_DAMAGE_SOLDIER := 20
 const TROLL_DAMAGE_WALL := 60 # per hantaman, setara 20 per detik

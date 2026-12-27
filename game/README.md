@@ -37,7 +37,7 @@ godot --path game -- --scenario=perisai --panel
 godot --path game -- --scenario=likes100k
 ```
 
-Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `perisai` memakai dua akun: Akbar mendapat 19 like pada detik ke-2, event yang sama dikirim ulang pada detik ke-4, like ke-20 datang pada detik ke-6, dan 50 like saat jeda pada detik ke-12. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `batas` menempatkan Akbar tepat di dalam dan Sari tepat di luar area hantaman troll; hanya HP Akbar yang turun. Skenario `perisai` memakai dua akun: Akbar mendapat 19 like pada detik ke-2, event yang sama dikirim ulang pada detik ke-4, like ke-20 datang pada detik ke-6, dan 50 like saat jeda pada detik ke-12. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator.
 
 ## Susunan kode
 

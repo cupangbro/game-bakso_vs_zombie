@@ -356,6 +356,19 @@ func test_like_budget_includes_troll() -> void:
 	equal(sim.like_engine.wave_budget, (10 * 100 + 1500) * 15 / 100, "jatah kakek termasuk HP troll")
 
 
+func test_troll_slam_edge() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	var troll := sim.add_troll()
+	troll.pos = Vector2(0, -4)
+	var inside := sim.add_test_soldier("a", "A", Vector2(-Config.TROLL_SLAM_RADIUS + 0.01, -4))
+	var outside := sim.add_test_soldier("b", "B", Vector2(Config.TROLL_SLAM_RADIUS + 0.01, -4))
+	var start := troll.pos
+	run(sim, 1.2)
+	equal(troll.pos, start, "pusat area tidak bergeser selama aba-aba")
+	equal([inside.hp, outside.hp], [80, 100], "hanya prajurit di dalam batas yang kena")
+
+
 ## Dua prajurit dari ID berbeda, tanpa gelombang.
 func _shield_pair(sim: GameSim, source: Simulator) -> Array[Unit]:
 	sim.waves_enabled = false

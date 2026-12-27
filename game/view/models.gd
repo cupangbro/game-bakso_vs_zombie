@@ -119,12 +119,13 @@ static func zombie() -> ArrayMesh:
 
 
 ## Giant Troll Grumblok: batu ungu, lumut di bahu, hidung bulat, alis batu, lengan besar.
-static func troll() -> ArrayMesh:
+## Pose: "siaga", "ancang" (satu kepalan terangkat), "hantam" (kepalan menancap di depan).
+static func troll(pose := "siaga") -> ArrayMesh:
 	var stone := Color(0.52, 0.4, 0.68)
 	var dark := stone.darkened(0.25)
 	var moss := Color(0.42, 0.65, 0.3)
 	var black := Color(0.1, 0.08, 0.12)
-	return build([
+	var parts := [
 		[box(0.55, 0.6, 0.6), dark, Vector3(-0.45, 0.3, 0)],
 		[box(0.55, 0.6, 0.6), dark, Vector3(0.45, 0.3, 0)],
 		[ball(1.05, 0.95), stone, Vector3(0, 1.45, 0)],
@@ -142,10 +143,19 @@ static func troll() -> ArrayMesh:
 		[ball(0.5, 0.6), moss, Vector3(-0.85, 2.15, 0)],
 		[ball(0.5, 0.6), moss, Vector3(0.85, 2.15, 0)],
 		[tube(0.26, 0.34, 1.3), stone, Vector3(-1.2, 1.4, 0.25), Vector3(-20, 0, -10)],
-		[tube(0.26, 0.34, 1.3), stone, Vector3(1.2, 1.4, 0.25), Vector3(-20, 0, 10)],
 		[ball(0.46), dark, Vector3(-1.3, 0.72, 0.5)],
-		[ball(0.46), dark, Vector3(1.3, 0.72, 0.5)],
-	])
+	]
+	match pose:
+		"ancang":
+			parts.append([tube(0.4, 0.3, 1.2), stone, Vector3(1.4, 2.5, 0.1), Vector3(0, 0, -38)])
+			parts.append([ball(0.78), stone.lightened(0.25), Vector3(1.95, 3.2, 0.2)])
+		"hantam":
+			parts.append([tube(0.28, 0.34, 1.5), stone, Vector3(0.95, 1.2, 0.95), Vector3(-50, 0, 0)])
+			parts.append([ball(0.78), stone.lightened(0.25), Vector3(0.95, 0.5, 1.6)])
+		_:
+			parts.append([tube(0.26, 0.34, 1.3), stone, Vector3(1.2, 1.4, 0.25), Vector3(-20, 0, 10)])
+			parts.append([ball(0.46), dark, Vector3(1.3, 0.72, 0.5)])
+	return build(parts)
 
 
 static func vendor() -> ArrayMesh:
