@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4 — 27 Desember 2026
+- Damage Duo Kakek dari like dibatasi per gelombang. Angka awal 30% total HP musuh masih usulan; rasio 5 like = 25 damage potensial tetap.
+- Kesulitan tidak diturunkan saat penonton berkurang. Kampung boleh runtuh, tukang bakso bersembunyi sampai tidak ada zombie, lalu membangun kembali dari level 1.
+- Tembok memiliki HP dan pulih sendiri secara bertahap. Angka HP, pemulihan, damage musuh ke tembok, dan kecepatan layanan warung masih usulan.
+- Peran host tidak diubah untuk sementara. Cakupan P0 disetujui untuk Godot 4 dengan tombol simulator lokal, nama dan teks sintetis, efek suara dasar, satu mutasi dan satu jenis zombie.
+- Tiga gelombang tetap diikuti satu gelombang berat. Uji kampung runtuh dan dibangun kembali dalam satu sesi. Aplikasi memulai sesi baru setiap dibuka.
+- Tunda TTS dan moderasinya, kesulitan otomatis, penyimpanan lintas sesi, pemulihan crash, uji 10.000 penonton, kualitas grafis otomatis, backend Rust, database, dashboard dan audio tempur lengkap.
+- Izinkan lemparan terakhir Duo Kakek sebesar sisa jatah gelombang di bawah 25 poin. Hanya damage aktual yang mengurangi cadangan dan jatah.
+- Pisahkan uji performa dan keterbacaan 30 prajurit melawan 30 zombie di 9:16 dari uji satu event sintetis berisi 100.000 like.
+
 ## v0.3 — 27 Desember 2026
 - Konsolidasi keputusan terbaru: Godot MIT sebagai engine MVP; rate limiter, entity cap, adaptive quality dan backpressure.
 - Desain overload 10.000 viewer/identitas logis dengan batas unit visual, FIFO, batching like dan damage yang dapat direkonsiliasi.
