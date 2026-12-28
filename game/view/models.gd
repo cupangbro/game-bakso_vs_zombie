@@ -329,6 +329,14 @@ static func _jebrag() -> ArrayMesh:
 	var yellow := Color(0.98, 0.76, 0.08)
 	var curls := Color(0.74, 0.72, 0.7)
 	var noken := Color(0.85, 0.67, 0.4)
+	# Rajutan jaring: simpul terang dan lubang gelap berselang-seling.
+	var net := func(at: Vector3) -> Color:
+		var column := roundi(atan2(at.x, at.z) / TAU * 20.0)
+		var row := roundi(acos(clampf(at.y / 0.25, -1.0, 1.0)) / PI * 9.0)
+		return noken.lightened(0.15) if posmod(column + row, 2) == 0 else noken.darkened(0.6)
+	var bag := ball(0.25)
+	bag.radial_segments = 20
+	bag.rings = 8
 	var head := Vector3(0, 1.72, 0.05)
 	var parts := _sandals(0.18, skin)
 	parts.append_array(_face(head, 0.25, skin, WHITE_HAIR))
@@ -363,9 +371,9 @@ static func _jebrag() -> ArrayMesh:
 		limb(Vector3(0.43, 1.15, 0), Vector3(0.56, 0.98, 0), 0.07, 0.06, skin),
 		limb(Vector3(0.56, 0.98, 0), Vector3(0.32, 0.84, 0.1), 0.06, 0.06, skin),
 		# Tas noken di pinggang dan talinya di dada.
-		[ball(0.2), noken, Vector3(-0.32, 0.72, 0.16), Vector3.ZERO, Vector3(0.9, 1.15, 0.7)],
-		[ring(0.17, 0.04), noken.darkened(0.25), Vector3(-0.32, 0.86, 0.16)],
-		limb(Vector3(-0.32, 0.86, 0.24), Vector3(-0.1, 1.42, 0.2), 0.03, 0.03, noken),
+		[bag, net, Vector3(-0.32, 0.68, 0.2), Vector3.ZERO, Vector3(0.95, 1.1, 0.75)],
+		[ring(0.2, 0.05), noken.darkened(0.2), Vector3(-0.32, 0.87, 0.2), Vector3.ZERO, Vector3(1, 1, 0.8)],
+		limb(Vector3(-0.34, 0.86, 0.32), Vector3(-0.08, 1.42, 0.2), 0.045, 0.04, noken),
 	])
 	for i in 9:
 		var angle := PI + (i - 4) * 0.42

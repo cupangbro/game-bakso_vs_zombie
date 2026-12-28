@@ -8,6 +8,10 @@ const Unit := preload("res://core/unit.gd")
 
 const GRANDPA_POSITIONS: Array[Vector3] = [Vector3(-2.6, 1.2, 0.15), Vector3(2.6, 1.2, 0.15)]
 const WALL_PIECES := 9
+## Jeda visual agar kakek sempat berbalik; barang tetap mendarat pada tick yang sama.
+const THROW_TURN_TIME := 0.15
+## Tetap menghadap zombie di antara lemparan beruntun, supaya tidak berputar bolak-balik.
+const THROW_STANCE_TIME := 1.4
 const VENDOR_SPOT := Vector3(-2.35, 0, 3.0)
 const BUNKER := Vector3(5.2, 0, 11.5)
 
@@ -21,6 +25,7 @@ var _wall_nodes: Array[MeshInstance3D] = []
 var _houses: Array[MeshInstance3D] = []
 var _grandpas: Array[MeshInstance3D] = []
 var _grandpa_swing := [0.0, 0.0]
+var _grandpa_stance := [0.0, 0.0]
 var _cart: MeshInstance3D
 var _vendor: MeshInstance3D
 var _projectiles: Array[Dictionary] = []
@@ -153,7 +158,9 @@ func handle_fx(item: Dictionary) -> void:
 			_attack_flash[item.unit.id] = 1.0
 		"throw":
 			_grandpa_swing[item.grandpa] = 1.0
+			_grandpa_stance[item.grandpa] = THROW_STANCE_TIME
 			var node := _add(_meshes["item%d" % (randi() % 4)], GRANDPA_POSITIONS[item.grandpa])
+			node.visible = false
 			node.scale = Vector3.ONE * clampf(1.0 + item.packet / 100.0, 1.0, 2.2)
 			_projectiles.append({"node": node, "from": GRANDPA_POSITIONS[item.grandpa] + Vector3.UP * 1.5,
 				"target": item.target, "age": 0.0})
@@ -369,8 +376,10 @@ func _update_village(delta: float) -> void:
 		_grandpa_swing[i] = maxf(0.0, _grandpa_swing[i] - delta * 3.0)
 		_grandpas[i].rotation.x = sin(_grandpa_swing[i] * PI) * 0.5
 		# Saat santai mereka saling menoleh sehingga wajahnya terlihat; saat melempar menghadap zombie.
-		var facing := PI if _grandpa_swing[i] > 0.0 else (0.45 if i == 0 else -0.45)
-		_grandpas[i].rotation.y = lerp_angle(_grandpas[i].rotation.y, facing, minf(1.0, delta * 14.0))
+		var throwing: bool = _grandpa_stance[i] > 0.0
+		_grandpa_stance[i] = maxf(0.0, _grandpa_stance[i] - delta)
+		var facing := PI if throwing else (0.45 if i == 0 else -0.45)
+		_grandpas[i].rotation.y = lerp_angle(_grandpas[i].rotation.y, facing, minf(1.0, delta * (30.0 if throwing else 10.0)))
 		if sim.grandpas_resting():
 			_grandpas[i].position.y += absf(sin(_clock * 5 + i)) * 0.35
 
@@ -387,7 +396,10 @@ func _update_effects(delta: float) -> void:
 	for i in range(_projectiles.size() - 1, -1, -1):
 		var projectile := _projectiles[i]
 		projectile.age += delta
-		var t: float = projectile.age / (Config.THROW_FLIGHT_TICKS * Config.TICK)
+		var t: float = (projectile.age - THROW_TURN_TIME) / (Config.THROW_FLIGHT_TICKS * Config.TICK - THROW_TURN_TIME)
+		projectile.node.visible = t >= 0.0
+		if t < 0.0:
+			continue
 		if t >= 1.0:
 			projectile.node.queue_free()
 			_projectiles.remove_at(i)
