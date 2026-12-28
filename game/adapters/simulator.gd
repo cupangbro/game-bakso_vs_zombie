@@ -50,8 +50,12 @@ func like(person: Dictionary, count: int) -> Dictionary:
 	return _event("like", person, count)
 
 
-func gift(person: Dictionary) -> Dictionary:
-	return _event("gift", person, 1)
+## `gift_name` dari Config.GIFT_CATALOG; tanpa nama hanya efek visual.
+func gift(person: Dictionary, gift_name := "", combo := "") -> Dictionary:
+	var event := _event("gift", person, 1)
+	event["gift"] = gift_name
+	event["combo"] = combo
+	return event
 
 
 func _event(type: String, person: Dictionary, count: int, text := "") -> Dictionary:

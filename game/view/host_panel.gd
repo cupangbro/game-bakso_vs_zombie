@@ -118,13 +118,13 @@ func refresh(sim: GameSim, state: Dictionary, people: Array[Dictionary], delta: 
 	_buttons.pause.disabled = state.stopped
 	_buttons.mute.text = "Narator: BISU" if state.muted else "Narator: bicara"
 	_buttons.comments.text = "Baca komentar: ya" if state.comments else "Baca komentar: tidak"
-	_buttons.gift.text = "Efek gift: visual saja" if sim.gift_enabled else "Efek gift: mati"
+	_buttons.gift.text = "Efek gift: mati" if not sim.gift_enabled else ("Efek gift: UJI TEMPUR (simulator)" if sim.gift_combat else "Efek gift: visual saja")
 	_buttons.quality.text = "Kualitas gambar: %s" % state.quality
 	var asking := _confirm_name if _confirm > 0.0 else ""
 	_buttons.reset.text = "Tekan lagi: kampung mulai dari awal" if asking == "reset" else "Sesi baru"
 	_buttons.erase.text = "Tekan lagi: hapus SEMUA tingkat dan rekor" if asking == "erase" else "Hapus semua progres"
-	_status.text = "%s\nGelombang %d, kesulitan %d%%\nTembok %d, prajurit %d, antre %d\nNarator: %s, %d menunggu%s\nProgres: %s" % [
-		GameSim.PHASE_NAMES[sim.phase], sim.wave_number, sim.difficulty.percent, sim.wall_hp, sim.soldiers.size(),
+	_status.text = "%s\nGelombang %d, kesulitan %d%%\nTembok %d, prajurit %d, markas %d, antre %d\nNarator: %s, %d menunggu%s\nProgres: %s" % [
+		GameSim.PHASE_NAMES[sim.phase], sim.wave_number, sim.difficulty.percent, sim.wall_hp, sim.soldiers.size(), sim.base.size(),
 		sim.pending.size() + sim.customers.size(), state.voice, state.waiting,
 		"\n\"%s\"" % state.line if state.line != "" else "", state.saving]
 	var key := str(people)

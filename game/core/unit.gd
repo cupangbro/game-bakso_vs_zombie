@@ -1,7 +1,7 @@
 extends RefCounted
 ## Pelanggan/prajurit atau zombie. Data saja; tampilan membacanya dari luar.
 
-enum State { WALKING_IN, QUEUED, ORDERING, EATING, MUTATING, DEPLOYING, FIGHTING, ZOMBIE_ADVANCING, ZOMBIE_LEAVING, RETIRING }
+enum State { WALKING_IN, QUEUED, ORDERING, EATING, MUTATING, DEPLOYING, FIGHTING, ZOMBIE_ADVANCING, ZOMBIE_LEAVING, RETIRING, IN_BASE }
 
 var id := 0
 var user_id := ""
@@ -30,6 +30,15 @@ var tier := 1
 var evolve_timer := 0.0
 ## Hanya troll: ID pemain yang pernah memukulnya.
 var hit_by := {}
+## Sisa jendela serang dari tap dan dari gift, dalam tick. Hanya berkurang saat di lapangan.
+var tap_left := 0
+var gift_left := 0
+## Pulang karena digantikan, jadi tidak bisa langsung berbalik.
+var rotated := false
+## Tempat berdiri di markas; -1 bila tidak kebagian dan hanya disebut jumlahnya.
+var base_slot := -1
+var ulti_pending := 0
+var ulti_timer := 0
 var gift_look := false
 ## Sisa waktu animasi mutasi kosmetik. Tidak mengubah state atau statistik.
 var gift_timer := 0.0
@@ -41,4 +50,9 @@ var shield_until := -1
 
 
 func is_soldier() -> bool:
-	return state == State.MUTATING or state == State.DEPLOYING or state == State.FIGHTING or state == State.RETIRING
+	return state == State.MUTATING or state == State.DEPLOYING or state == State.FIGHTING \
+			or state == State.RETIRING or state == State.IN_BASE
+
+
+func attack_ticks() -> int:
+	return maxi(tap_left, gift_left)

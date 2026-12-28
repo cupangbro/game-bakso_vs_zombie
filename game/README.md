@@ -39,6 +39,27 @@ Progres disimpan ke `progres.json` di folder data aplikasi setiap 10 detik dan s
 
 Kualitas gambar turun otomatis bila FPS di bawah 40 dan naik lagi setelah lancar. Host bisa mengunci tingkatnya di panel. Untuk mengukur satu tingkat, pakai `--kualitas=0`, `1`, atau `2`.
 
+## Serangan dari tap dan gift
+
+Prajurit yang selesai makan menunggu di markas (GDD §4A). Tap atau `serang` membuatnya maju 8 detik; tap berikutnya mengembalikan hitungan ke 8 detik. Setelah habis ia pulang, dengan HP dan tingkat yang tetap.
+
+- Hitungan waktu hanya berjalan saat prajurit di lapangan, jadi tidak hangus selama mutasi atau menunggu giliran.
+- Saat lapangan penuh, yang sudah bertugas 45 detik digantikan. Sisa waktu gift-nya disimpan untuk giliran berikutnya.
+- Gift hanya berpengaruh ke pertempuran bila host memilih **Efek gift: UJI TEMPUR (simulator)**. Default tetap visual saja. Katalog sintetisnya ada di `Config.GIFT_CATALOG`.
+- Semburan Kuah: 200 damage dibagi ke semua zombie di jalurnya, jeda 8 detik untuk semua pemain, dan paling banyak 25% HP gelombang. Ulti yang belum bisa dipakai disimpan, paling banyak 3 per prajurit. Damage ulti tidak memberi XP.
+- `--otomatis` memakai aturan lama, yaitu prajurit bertempur tanpa tap. Skenario uji tampilan seperti `30v30` dan `troll` juga memakainya.
+
+Langkah playtest dua pemain:
+
+1. Jalankan `godot --path game -- --scenario=serang --panel`. Tunggu Akbar dan Sari berdiri di markas.
+2. Tekan **Akbar tap**. Hanya Akbar yang maju, dan ia pulang setelah 8 detik.
+3. Tekan **Akbar tap** lagi saat ia pulang, lalu sekali lagi setelah ia sampai. Prajurit yang sama maju lagi.
+4. Ulangi dengan **Sari "serang"**.
+5. Tekan **Mulai gelombang** dan menangkan hanya dengan tap.
+6. Ulangi dengan **Akbar Donat 20 dtk** dan **Panggil troll** untuk melihat Semburan Kuah.
+
+`--scenario=semburan` memperagakannya otomatis. `tests/tap_report.gd` membandingkan gelombang tanpa dan dengan gift.
+
 ## Konfirmasi antrean
 
 Setiap pesanan `bakso` yang diterima tampil dengan nama di kotak hijau, paling lama 3 detik. Nama dibagi per halaman, sekitar 9 sampai 12 nama. Bila lebih dari kira-kira 27 orang memesan sekaligus, sisanya disebut sebagai jumlah. Nomor antrean disembunyikan saat prajurit yang kembali ikut mengantre, karena urutannya tidak pasti.
