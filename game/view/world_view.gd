@@ -206,8 +206,8 @@ func handle_fx(item: Dictionary) -> void:
 		"slam":
 			_attack_flash[item.unit.id] = 1.0
 			_shake = 1.0
-			for i in 8:
-				_puff(item.pos + Vector2.from_angle(i * TAU / 8) * 1.8, Color(0.85, 0.75, 0.6), 1.1)
+			for i in 12:
+				_puff(item.pos + Vector2.from_angle(i * TAU / 12) * Config.TROLL_SLAM_RADIUS, Color(0.95, 0.8, 0.55), 1.5)
 		"ulti":
 			_shake = 0.6
 			_start_broth(item.pos, item.direction)

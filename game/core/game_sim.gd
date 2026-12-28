@@ -1146,7 +1146,9 @@ func _is_last_slam(zombie: Unit) -> bool:
 func _slam(troll: Unit) -> void:
 	for soldier in soldiers:
 		if soldier.state == Unit.State.FIGHTING and soldier.pos.distance_to(troll.pos) <= Config.TROLL_SLAM_RADIUS:
-			_damage(soldier, Config.TROLL_DAMAGE_SOLDIER)
+			var dealt := _damage(soldier, Config.TROLL_DAMAGE_SOLDIER)
+			if dealt > 0:
+				_emit("slam_hit", {"target": soldier, "pos": soldier.pos, "amount": dealt})
 	if troll.pos.y > Config.WALL_Y - 2.4 and wall_hp > 0:
 		_hit_wall(Config.TROLL_DAMAGE_WALL)
 	_emit("slam", {"unit": troll, "pos": troll.pos})

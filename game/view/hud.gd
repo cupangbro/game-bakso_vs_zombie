@@ -24,6 +24,7 @@ const INK := Color(0.13, 0.11, 0.1)
 const CREAM := Color(1.0, 0.97, 0.88)
 const TIER_COLORS: Array[Color] = [Color.WHITE, Color(0.68, 0.86, 1.0), Color(0.7, 1.0, 0.6)]
 const NUMBER_AGE := 0.9 # detik
+const SLAM_TIME := 0.8
 const NUMBER_RISE := 70.0 # piksel per detik
 ## Batas bawah panel atas; angka damage tidak boleh naik ke baliknya.
 const PANEL_BOTTOM := SAFE_TOP + 322.0
@@ -39,6 +40,7 @@ var confirm := OrderConfirm.new()
 var _font: Font
 var _numbers: Array[Dictionary] = []
 var _feed: Array[Dictionary] = []
+var _slams: Array[Dictionary] = []
 var _boss_boxes := {}
 var _taken: Array[Rect2] = []
 var _banner := ""
@@ -89,6 +91,10 @@ func handle_fx(item: Dictionary) -> void:
 			_show_banner("Semburan Kuah!", 1010.0)
 		"ulti_hit":
 			_add_number(item, 56, Color(1.0, 0.65, 0.2))
+		"slam_hit":
+			_add_number(item, 44, Color(1.0, 0.35, 0.25))
+		"slam":
+			_slams.append({"pos": item.pos, "age": 0.0})
 		"retire":
 			_add_feed("%s istirahat, ketik \"serang\" untuk maju lagi" % item.name)
 		"returned":
@@ -162,6 +168,9 @@ func refresh(tick_alpha: float, delta: float, real_delta: float) -> void:
 		return _confirm_rows(entries, {}).size() <= OrderConfirm.MAX_ROWS)
 	alpha = tick_alpha
 	_banner_age += delta
+	for slam in _slams:
+		slam.age += delta
+	_slams = _slams.filter(func(slam: Dictionary) -> bool: return slam.age < SLAM_TIME)
 	for list in [_numbers, _feed]:
 		for i in range(list.size() - 1, -1, -1):
 			list[i].age += delta
@@ -178,6 +187,7 @@ func _draw() -> void:
 	_draw_numbers()
 	_draw_trolls()
 	_draw_retire_boxes()
+	_draw_slams()
 	_draw_status()
 	_draw_feed()
 	_draw_confirm()
@@ -198,7 +208,7 @@ func _place_boss_boxes() -> void:
 		if not zombie.is_troll or zombie.hp <= 0:
 			continue
 		var at := _screen(zombie, 6.4)
-		var box := Rect2(at.x - 131, maxf(at.y, PANEL_BOTTOM), 262, 64)
+		var box := Rect2(at.x - 150, maxf(at.y, PANEL_BOTTOM), 300, 64)
 		for other in _boss_boxes.values():
 			if other.intersects(box):
 				box.position.y = other.end.y + 6
@@ -372,7 +382,15 @@ func _draw_trolls() -> void:
 		if _boss_boxes.has(zombie.id):
 			var box: Rect2 = _boss_boxes[zombie.id]
 			_outlined("Grumblok", Vector2(box.position.x + 6, box.position.y + 34), 36, Color(0.9, 0.75, 1.0), 12)
-			_bar(Rect2(box.position.x + 6, box.end.y - 20, 250, 16), float(zombie.hp) / zombie.max_hp, Color(0.66, 0.36, 0.86))
+			_bar(Rect2(box.position.x + 6, box.end.y - 20, 288, 16), float(zombie.hp) / zombie.max_hp, Color(0.66, 0.36, 0.86))
+
+
+## Tulisan besar di titik hantaman, supaya pukulan troll tidak terlewat.
+func _draw_slams() -> void:
+	for slam in _slams:
+		var at := world.camera.unproject_position(Vector3(slam.pos.x, 0.0, slam.pos.y + 1.6))
+		var pop := minf(1.0, slam.age * 8.0)
+		_text_center("BUUK!", at, int(84 * pop) + 1, Color(1.0, 0.3, 0.2, clampf((SLAM_TIME - slam.age) * 4.0, 0, 1)), 20)
 
 
 func _draw_numbers() -> void:
