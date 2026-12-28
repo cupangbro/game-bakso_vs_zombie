@@ -1,0 +1,101 @@
+extends Window
+## Kontrol host di jendela terpisah, supaya tidak ikut tersiar. F3 menampilkan atau menyembunyikan.
+
+signal action(name: String)
+signal block_requested(user_id: String, blocked: bool)
+
+const GameSim := preload("res://core/game_sim.gd")
+const CONFIRM_TIME := 3.0
+const RECENT := 8
+
+var _buttons := {}
+var _status: Label
+var _people: VBoxContainer
+var _people_key := ""
+var _confirm := 0.0
+
+
+func _init() -> void:
+	title = "Panel Host - jangan ditangkap OBS"
+	size = Vector2i(460, 780)
+	min_size = Vector2i(400, 600)
+	close_requested.connect(hide)
+
+
+func _ready() -> void:
+	var back := PanelContainer.new()
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(back)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 14)
+	back.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	margin.add_child(column)
+	_add_button(column, "stop", 70, 24)
+	for name in ["pause", "mute", "comments", "gift", "reset"]:
+		_add_button(column, name, 44, 18)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_status)
+	var heading := Label.new()
+	heading.text = "Penonton terakhir"
+	column.add_child(heading)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	_people = VBoxContainer.new()
+	_people.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_people)
+
+
+func _add_button(parent: Node, name: String, height: int, font_size: int) -> void:
+	var button := Button.new()
+	button.name = name
+	button.custom_minimum_size.y = height
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", font_size)
+	button.pressed.connect(_press.bind(name))
+	parent.add_child(button)
+	_buttons[name] = button
+
+
+## "Sesi baru" menghapus semua progres sesi, jadi perlu ditekan dua kali.
+func _press(name: String) -> void:
+	if name == "reset" and _confirm <= 0.0:
+		_confirm = CONFIRM_TIME
+		return
+	_confirm = 0.0
+	action.emit(name)
+
+
+## state: stopped, paused, muted, comments, voice, line, waiting; people: [{user_id, name, blocked}]
+func refresh(sim: GameSim, state: Dictionary, people: Array[Dictionary], delta: float) -> void:
+	_confirm = maxf(0.0, _confirm - delta)
+	_buttons.stop.text = "LANJUTKAN SIARAN" if state.stopped else "STOP DARURAT"
+	_buttons.stop.modulate = Color(0.6, 1.0, 0.6) if state.stopped else Color(1.0, 0.55, 0.5)
+	_buttons.pause.text = "Lanjutkan permainan" if state.paused else "Jeda permainan"
+	_buttons.pause.disabled = state.stopped
+	_buttons.mute.text = "Narator: BISU" if state.muted else "Narator: bicara"
+	_buttons.comments.text = "Baca komentar: ya" if state.comments else "Baca komentar: tidak"
+	_buttons.gift.text = "Efek gift: visual saja" if sim.gift_enabled else "Efek gift: mati"
+	_buttons.reset.text = "Tekan lagi untuk menghapus sesi ini" if _confirm > 0.0 else "Sesi baru"
+	_status.text = "%s\nGelombang %d, kesulitan %d%%\nTembok %d, prajurit %d, antre %d\nNarator: %s, %d menunggu%s" % [
+		GameSim.PHASE_NAMES[sim.phase], sim.wave_number, sim.difficulty.percent, sim.wall_hp, sim.soldiers.size(),
+		sim.pending.size() + sim.customers.size(), state.voice, state.waiting,
+		"\n\"%s\"" % state.line if state.line != "" else ""]
+	var key := str(people)
+	if key == _people_key:
+		return
+	_people_key = key
+	for child in _people.get_children():
+		child.queue_free()
+	for person in people:
+		var button := Button.new()
+		button.text = ("Buka blokir %s" if person.blocked else "Blokir %s") % person.name
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(func() -> void: block_requested.emit(person.user_id, not person.blocked))
+		_people.add_child(button)

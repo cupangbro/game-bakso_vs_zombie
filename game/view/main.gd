@@ -1,13 +1,16 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|perisai|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N
+## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|perisai|tingkat|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N, --panel, --host
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
+const HostPanel := preload("res://view/host_panel.gd")
 const Hud := preload("res://view/hud.gd")
+const Narrator := preload("res://core/narrator.gd")
 const Sfx := preload("res://view/sfx.gd")
 const Simulator := preload("res://adapters/simulator.gd")
 const SimulatorPanel := preload("res://view/simulator_panel.gd")
+const Voice := preload("res://view/voice.gd")
 const WorldView := preload("res://view/world_view.gd")
 
 var sim: GameSim
@@ -16,10 +19,15 @@ var world: WorldView
 var hud: Hud
 var sfx: Sfx
 var panel: SimulatorPanel
+var host: HostPanel
+var narrator := Narrator.new()
+var voice: Voice
 
 var _accumulator := 0.0
 var _speed := 1
 var _paused := false
+var _stopped := false
+var _recent: Array[Dictionary] = []
 var _auto := false
 var _auto_timer := 0.0
 var _args := {}
@@ -37,6 +45,9 @@ func _ready() -> void:
 	_fit_window()
 	sfx = Sfx.new()
 	add_child(sfx)
+	voice = Voice.new()
+	voice.narrator = narrator
+	add_child(voice)
 	_new_session()
 	panel = SimulatorPanel.new()
 	var layer := CanvasLayer.new()
@@ -45,7 +56,21 @@ func _ready() -> void:
 	layer.add_child(panel)
 	panel.action.connect(_on_action)
 	panel.visible = not _args.has("scenario") or _args.has("panel")
+	host = HostPanel.new()
+	host.visible = false
+	add_child(host)
+	host.action.connect(_on_host_action)
+	host.block_requested.connect(_on_block)
+	# Saat mengukur atau memotret, jendela kedua tidak dibuka.
+	if DisplayServer.get_name() != "headless" and (not _args.has("seconds") or _args.has("host")):
+		_show_host()
 	_start_scenario()
+
+
+func _show_host() -> void:
+	var window := get_window()
+	host.position = window.position + Vector2i(window.size.x + 24, 0)
+	host.show()
 
 
 ## Memaksa jendela tegak 9:16 yang muat di layar. Dilewati saat mengukur (--seconds), karena
@@ -75,6 +100,9 @@ func _new_session() -> void:
 	add_child(hud)
 	hud.setup(sim, world)
 	_accumulator = 0.0
+	_recent.clear()
+	narrator.clear()
+	voice.stop()
 
 
 func _start_scenario() -> void:
@@ -93,6 +121,13 @@ func _start_scenario() -> void:
 			for i in 14:
 				sim.submit_event(source.chat(source.new_viewer()))
 			sim.wave_number = 3
+		"tingkat":
+			# Tiga tingkat berdampingan, lalu versi emas dari gift. Hanya untuk melihat model.
+			sim.waves_enabled = false
+			for i in 6:
+				var person := source.new_viewer()
+				var soldier := sim.add_test_soldier(person.user_id, person.name, Vector2(-4.0 + i * 1.6, -3.0), i % 3 + 1)
+				soldier.gift_look = i >= 3
 		"batas":
 			# Satu prajurit tepat di dalam dan satu tepat di luar area hantaman troll.
 			sim.waves_enabled = false
@@ -136,7 +171,7 @@ func _refill_battle() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if not _paused:
+	if not _paused and not _stopped:
 		_accumulator += minf(delta, 0.25) * _speed
 		while _accumulator >= Config.TICK:
 			_accumulator -= Config.TICK
@@ -150,9 +185,17 @@ func _process(delta: float) -> void:
 	else:
 		_route_fx()
 	var alpha := _accumulator / Config.TICK
-	var view_delta := 0.0 if _paused else delta * _speed
+	var view_delta := 0.0 if _paused or _stopped else delta * _speed
 	world.refresh(alpha, view_delta)
+	hud.curtain = _stopped
 	hud.refresh(alpha, view_delta)
+	if not _paused and not _stopped:
+		voice.advance(delta)
+	sfx.duck(voice.speaking(), delta)
+	if host.visible:
+		host.refresh(sim, {"stopped": _stopped, "paused": _paused, "muted": narrator.muted,
+			"comments": narrator.read_comments, "voice": voice.status(), "line": voice.last_line,
+			"waiting": narrator.waiting()}, _recent, delta)
 	if _args.has("seconds"):
 		_measure(delta)
 
@@ -185,6 +228,8 @@ func _simulate_audience() -> void:
 		return
 	_auto_timer = randf_range(0.5, 1.5)
 	sim.submit_event(source.like(source.viewer(1), randi_range(1, 12)))
+	if randf() < 0.15:
+		sim.submit_event(source.chat(source.viewer(randi_range(1, 25)), Simulator.COMMENTS.pick_random()))
 	if source.viewer_count() < 25:
 		sim.submit_event(source.chat(source.new_viewer()))
 	else:
@@ -195,12 +240,20 @@ func _route_fx() -> void:
 	for item in sim.fx:
 		world.handle_fx(item)
 		hud.handle_fx(item)
+		_narrate(item)
+		if item.type in ["joined", "comment", "gift"]:
+			_remember_viewer(item.user_id, item.name)
 		match item.type:
 			"throw": sfx.play("throw")
 			"throw_hit": sfx.play("impact")
 			"wall_hit": sfx.play("wall", 0.25)
-			"hit": sfx.play("impact", 0.3)
+			"hit": sfx.play(["impact", "iron", "chop"][item.unit.tier - 1], 0.25)
+			"bite": sfx.play("groan", 0.9)
+			"zombie_down": sfx.play("pop")
+			"soldier_down": sfx.play("down", 0.3)
+			"troll_windup": sfx.play("windup")
 			"mutate", "gift_mutate": sfx.play("mutate")
+			"evolve": sfx.play("evolve", 0.4)
 			"shield": sfx.play("shield")
 			"joined": sfx.play("join")
 			"wave_won": sfx.play("win")
@@ -210,6 +263,73 @@ func _route_fx() -> void:
 				if item.phase in [GameSim.Phase.CRITICAL, GameSim.Phase.COLLAPSED]:
 					sfx.play("alarm")
 	sim.fx.clear()
+	if sim.phase == GameSim.Phase.REBUILD:
+		sfx.play("hammer", 0.45)
+
+
+func _narrate(item: Dictionary) -> void:
+	match item.type:
+		"joined": narrator.order(item.user_id, item.name)
+		"comment": narrator.comment(item.user_id, item.name, item.text)
+		"gift": narrator.gift(item.user_id, item.name)
+		"evolve": narrator.story("%s berevolusi menjadi %s!" % [item.name, Config.TIERS[item.tier - 1].name], item.user_id)
+		"troll": narrator.alert("Giant Troll mendekati kampung! Pasukan bersiap!")
+		"wave_won": narrator.story("Gelombang %d menang!%s" % [item.wave, " Zombie berikutnya lebih banyak." if item.harder else ""])
+		"phase":
+			match item.phase:
+				GameSim.Phase.CRITICAL: narrator.alert("Tembok kritis! Pasukan bertahan!")
+				GameSim.Phase.COLLAPSED: narrator.alert("Kampung runtuh! Ayo mengungsi!")
+				GameSim.Phase.ALL_CLEAR: narrator.alert("Akhirnya zombie pergi. Ayo bangun lagi!")
+
+
+## Daftar pendek untuk tombol blokir di panel host.
+func _remember_viewer(user_id: String, safe_name: String) -> void:
+	_recent = _recent.filter(func(person: Dictionary) -> bool: return person.user_id != user_id)
+	_recent.push_front({"user_id": user_id, "name": safe_name, "blocked": false})
+	while _recent.size() > HostPanel.RECENT:
+		# Yang diblokir tetap di daftar supaya bisa dibuka lagi.
+		var last := _recent.size() - 1
+		while last > 0 and _recent[last].blocked:
+			last -= 1
+		if last == 0:
+			break
+		_recent.remove_at(last)
+
+
+func _on_block(user_id: String, blocked: bool) -> void:
+	if blocked:
+		sim.block_user(user_id)
+		narrator.forget(user_id)
+		voice.stop()
+		hud.clear_feed()
+	else:
+		sim.unblock_user(user_id)
+	for i in _recent.size():
+		if _recent[i].user_id == user_id:
+			_recent[i] = {"user_id": user_id, "name": _recent[i].name, "blocked": blocked}
+
+
+func _on_host_action(action: String) -> void:
+	match action:
+		"stop":
+			_stopped = not _stopped
+			sim.accepting = not _stopped
+			narrator.clear()
+			voice.stop()
+		"pause":
+			_paused = not _paused
+			if _paused:
+				voice.stop()
+		"mute":
+			narrator.mute(not narrator.muted)
+			voice.stop()
+		"comments":
+			narrator.read_comments = not narrator.read_comments
+			narrator.forget_comments()
+		"gift":
+			sim.gift_enabled = not sim.gift_enabled
+		"reset":
+			_on_action("reset")
 
 
 func _on_action(action: String) -> void:
@@ -228,6 +348,9 @@ func _on_action(action: String) -> void:
 		"gift":
 			var number := randi_range(1, source.viewer_count()) if source.viewer_count() > 0 else 0
 			sim.submit_event(source.gift(source.viewer(number) if number > 0 else source.new_viewer()))
+		"comment", "badcomment":
+			var texts := Simulator.COMMENTS if action == "comment" else Simulator.BAD_COMMENTS
+			sim.submit_event(source.chat(source.viewer(randi_range(1, maxi(1, source.viewer_count()))), texts.pick_random()))
 		"again":
 			for number in range(1, source.viewer_count() + 1):
 				sim.submit_event(source.chat(source.viewer(number)))
@@ -248,10 +371,16 @@ func _on_action(action: String) -> void:
 		"reset":
 			_auto = false
 			_paused = false
+			_stopped = false
 			# Skenario dari baris perintah berhenti di sini, termasuk event yang belum terkirim.
 			_args.erase("scenario")
 			_shield_script.clear()
+			# Pilihan aman host tetap berlaku di sesi berikutnya.
+			var gift_enabled := sim.gift_enabled
+			var blocked := sim.blocked_users
 			_new_session()
+			sim.gift_enabled = gift_enabled
+			sim.blocked_users = blocked
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -259,6 +388,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_F1: panel.visible = not panel.visible
 			KEY_F2: hud.show_fps = not hud.show_fps
+			KEY_F3:
+				if host.visible:
+					host.hide()
+				else:
+					_show_host()
 			KEY_SPACE: _paused = not _paused
 
 

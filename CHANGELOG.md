@@ -1,5 +1,14 @@
 # Changelog
 
+## P1 di simulator — 28 Desember 2026
+- Tambah tiga tingkat mutasi dari XP gratis: Prajurit Biasa, Prajurit Besi dan Berserker, masing-masing dengan model dan suara senjata sendiri. Gift tetap hanya visual.
+- Tambah kesulitan otomatis untuk gelombang berikutnya. Kesulitan tidak turun saat penonton pergi dan kembali ke awal setelah kampung runtuh.
+- Tambah narator dengan saringan nama dan komentar, serta panel host di jendela terpisah.
+- Tambah suara tempur dan pengecilan efek suara saat narator bicara. Rumah dan pohon kampung diperbarui, dan angka damage tidak lagi tertutup panel atas atau menimpa nama troll.
+- Perbaiki saringan nama: angka pengganti huruf dan huruf berulang kini dikenali.
+- Tambah [riset sambungan TikTok LIVE](docs/research/tiktok-live.md). Belum ada akun atau konektor yang disambungkan.
+- Angka P1 masih usulan dan menunggu playtest Rian.
+
 ## Karakter mengikuti konsep A — 28 Desember 2026
 - Ganti model sementara Pak Bakso, gerobak, Brontol dan Jebrag mengikuti gambar di `docs/concepts/`. Grumblok mendapat lumut, mahkota batu dan ikat pinggang dari konsepnya.
 - Duo Kakek menghadap penonton saat santai dan berbalik ke arah zombie sebelum barang dilempar. Sandal dan baskom yang dilempar memakai warna konsep.

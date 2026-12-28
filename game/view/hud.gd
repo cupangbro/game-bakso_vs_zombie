@@ -12,11 +12,18 @@ const SAFE_TOP := 175.0
 const SAFE_BOTTOM := 1400.0
 const INK := Color(0.13, 0.11, 0.1)
 const CREAM := Color(1.0, 0.97, 0.88)
+const TIER_COLORS: Array[Color] = [Color.WHITE, Color(0.68, 0.86, 1.0), Color(0.7, 1.0, 0.6)]
+const NUMBER_AGE := 0.9 # detik
+const NUMBER_RISE := 70.0 # piksel per detik
+## Batas bawah panel atas; angka damage tidak boleh naik ke baliknya.
+const PANEL_BOTTOM := SAFE_TOP + 322.0
 
 var sim: GameSim
 var world: WorldView
 var alpha := 0.0
 var show_fps := false
+## Tirai saat host menghentikan siaran.
+var curtain := false
 
 var _font: Font
 var _numbers: Array[Dictionary] = []
@@ -43,6 +50,10 @@ func handle_fx(item: Dictionary) -> void:
 			_add_number(item, 56, Color(1.0, 0.85, 0.25))
 		"joined":
 			_add_feed("%s pesan bakso" % item.name)
+		"comment":
+			_add_feed("%s: %s" % [item.name, _shorten(item.text)])
+		"evolve":
+			_add_feed("%s naik jadi %s!" % [item.name, Config.TIERS[item.tier - 1].name])
 		"gift":
 			_add_feed("Terima kasih, %s!" % item.name)
 		"shield":
@@ -64,6 +75,16 @@ func handle_fx(item: Dictionary) -> void:
 					_show_banner("Kampung runtuh! Mengungsi!")
 				GameSim.Phase.REBUILD:
 					_show_banner("Aman! Ayo bangun lagi!")
+
+
+## Komentar harus muat satu baris di panel bawah.
+func _shorten(text: String) -> String:
+	return text if text.length() <= 40 else text.left(39) + "…"
+
+
+## Setelah host memblokir seseorang, namanya tidak boleh tertinggal di kabar terakhir.
+func clear_feed() -> void:
+	_feed.clear()
 
 
 func _show_banner(text: String) -> void:
@@ -103,7 +124,7 @@ func refresh(tick_alpha: float, delta: float) -> void:
 	for list in [_numbers, _feed]:
 		for i in range(list.size() - 1, -1, -1):
 			list[i].age += delta
-			if list[i].age > (0.9 if list == _numbers else 6.0):
+			if list[i].age > (NUMBER_AGE if list == _numbers else 6.0):
 				list.remove_at(i)
 	queue_redraw()
 
@@ -117,6 +138,11 @@ func _draw() -> void:
 	_draw_trolls()
 	_draw_status()
 	_draw_feed()
+	if curtain:
+		draw_rect(Rect2(0, 0, 1080, 1920), Color(0.1, 0.22, 0.2))
+		_text_center("Istirahat sebentar", Vector2(540, 900), 90, Color(1.0, 0.9, 0.35), 18)
+		_text_center("Warung buka lagi nanti", Vector2(540, 990), 48, CREAM, 10)
+		return
 	if _banner_age < 2.6:
 		var pop := minf(1.0, _banner_age * 5.0)
 		_text_center(_banner, Vector2(540, 610), int(74 * pop) + 1, Color(1.0, 0.9, 0.35), 18)
@@ -129,7 +155,7 @@ func _place_boss_boxes() -> void:
 		if not zombie.is_troll or zombie.hp <= 0:
 			continue
 		var at := _screen(zombie, 6.4)
-		var box := Rect2(at.x - 131, maxf(at.y, SAFE_TOP + 322.0), 262, 64)
+		var box := Rect2(at.x - 131, maxf(at.y, PANEL_BOTTOM), 262, 64)
 		for other in _boss_boxes.values():
 			if other.intersects(box):
 				box.position.y = other.end.y + 6
@@ -179,7 +205,7 @@ func _draw_units() -> void:
 				break
 		if free:
 			taken.append(rect)
-			var color := Color(1.0, 0.87, 0.4) if unit.gift_look else Color.WHITE
+			var color: Color = Color(1.0, 0.87, 0.4) if unit.gift_look else TIER_COLORS[unit.tier - 1]
 			_outlined(unit.display_name, Vector2(rect.position.x + 5, at.y - 9), 30, color, 9)
 			if shielded:
 				_draw_shield_status(unit, Vector2(at.x, rect.position.y), taken)
@@ -222,6 +248,7 @@ func _draw_trolls() -> void:
 
 
 func _draw_numbers() -> void:
+	var fresh: Array[Dictionary] = []
 	for number in _numbers:
 		if number.boss != null:
 			if not _boss_boxes.has(number.boss.id):
@@ -229,24 +256,46 @@ func _draw_numbers() -> void:
 			var box: Rect2 = _boss_boxes[number.boss.id]
 			_text_right("-%d" % number.amount, Vector2(box.end.x - 6, box.position.y + 34), 36, number.color, 10)
 			continue
-		var at := world.camera.unproject_position(Vector3(number.pos.x, 2.0, number.pos.y))
-		if not number.has("shift"):
-			number.shift = _free_shift(at, number.size)
-		at.y -= 40 + number.age * 70 + number.shift
+		if not number.has("place"):
+			fresh.append(number)
+			continue
+		_taken.append(_number_rect(number))
+	# Yang sudah tampil tetap di tempatnya; yang baru mencari ruang kosong di sekitarnya.
+	for number in fresh:
+		number.place = _free_place(number)
+		_taken.append(_number_rect(number))
+	for number in _numbers:
+		if number.boss != null:
+			continue
 		var color: Color = number.color
 		color.a = clampf(2.2 - number.age * 2.4, 0, 1)
-		_text_center("-%d" % number.amount, at, number.size, color, 12)
+		var rect := _number_rect(number)
+		_text_center("-%d" % number.amount, Vector2(rect.get_center().x, rect.end.y), number.size, color, 12)
 
 
-## Angka damage baru naik sampai tidak menimpa nama, bar troll, atau angka lain.
-func _free_shift(at: Vector2, font_size: int) -> float:
-	var rect := Rect2(at.x - font_size, at.y - 40 - font_size, font_size * 2.0, font_size)
-	for i in 5:
-		if not _taken.any(func(other: Rect2) -> bool: return other.intersects(rect)):
-			break
-		rect.position.y -= 34
-	_taken.append(rect)
-	return at.y - 40 - font_size - rect.position.y
+## Semua angka naik dengan kecepatan sama, jadi jarak antarangka tidak berubah setelah ditempatkan.
+func _number_rect(number: Dictionary) -> Rect2:
+	var width: float = number.size * 2.0
+	return Rect2(number.place.x - width / 2, number.place.y - number.size - number.age * NUMBER_RISE, width, number.size)
+
+
+func _free_place(number: Dictionary) -> Vector2:
+	var at := world.camera.unproject_position(Vector3(number.pos.x, 2.0, number.pos.y)) - Vector2(0, 40)
+	var width: float = number.size * 2.0
+	var travel := NUMBER_AGE * NUMBER_RISE
+	at.y = maxf(at.y, PANEL_BOTTOM + number.size + travel)
+	for offset in [Vector2.ZERO, Vector2(0, -34), Vector2(0, -68), Vector2(width, 0), Vector2(-width, 0),
+			Vector2(width, -40), Vector2(-width, -40), Vector2(0, 50), Vector2(width * 2, 0), Vector2(-width * 2, 0)]:
+		var place: Vector2 = at + offset
+		var rect := Rect2(place.x - width / 2, place.y - number.size, width, number.size)
+		# Seluruh jalur naiknya tidak boleh melewati panel atas atau bar troll.
+		var path := Rect2(rect.position - Vector2(0, travel), rect.size + Vector2(0, travel))
+		if path.position.y < PANEL_BOTTOM or rect.position.x < 0 or rect.end.x > 1080 \
+				or _boss_boxes.values().any(func(box: Rect2) -> bool: return box.intersects(path)) \
+				or _taken.any(func(other: Rect2) -> bool: return other.intersects(rect)):
+			continue
+		return place
+	return at
 
 
 func _draw_status() -> void:
@@ -257,6 +306,8 @@ func _draw_status() -> void:
 		title = "Uji tampilan"
 	else:
 		title += " (%s)" % sim.wave_label()
+		if sim.difficulty.percent > 100:
+			title += " %d%%" % sim.difficulty.percent
 	_text(title, Vector2(56, y + 52), 42, INK)
 	_text_right(_phase_text(), Vector2(1024, y + 50), 34, Color(0.7, 0.2, 0.12) if sim.phase in [1, 2, 3, 4] else Color(0.12, 0.42, 0.25))
 	var ratio := float(sim.wall_hp) / Config.WALL_HP

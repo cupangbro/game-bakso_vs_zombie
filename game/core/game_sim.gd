@@ -1,8 +1,9 @@
 extends RefCounted
-## Otoritas permainan P0. Tidak bergantung pada tampilan; dijalankan dengan tick tetap.
+## Otoritas permainan. Tidak bergantung pada tampilan; dijalankan dengan tick tetap.
 ## Masukan: submit_event(). Keluaran: state yang bisa dibaca dan daftar `fx` untuk tampilan.
 
 const Config := preload("res://core/config.gd")
+const Difficulty := preload("res://core/difficulty.gd")
 const LikeEngine := preload("res://core/like_engine.gd")
 const NameFilter := preload("res://core/name_filter.gd")
 const Unit := preload("res://core/unit.gd")
@@ -20,6 +21,7 @@ const PHASE_NAMES := {
 }
 
 var like_engine := LikeEngine.new()
+var difficulty := Difficulty.new()
 var rng := RandomNumberGenerator.new()
 var time := 0.0
 var tick_count := 0
@@ -40,6 +42,13 @@ var pending: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
 ## Hanya untuk uji performa: gelombang tidak berjalan.
 var waves_enabled := true
+## Kontrol host. GIFT_VISUAL_ONLY saat true, GIFT_OFF saat false.
+var gift_enabled := true
+## False saat host menghentikan siaran: event baru ditolak dan tidak dihitung.
+var accepting := true
+## Profil dasar per ID pemain selama sesi: {name, xp, bowls, waves}. Tidak hilang saat gugur atau runtuh.
+var profiles := {}
+var blocked_users := {}
 
 var _next_id := 1
 var _spawn_timer := 0.0
@@ -57,6 +66,10 @@ var _pending_users := {}
 var _cooldowns := {}
 ## ID pemain -> tick saat perisai boleh diisi lagi. Tetap berjalan setelah avatar gugur.
 var _shield_ready := {}
+var _wave_fighters := {}
+var _wave_time_budget := 0.0
+var _wave_started := 0.0
+var _wave_wall_loss := 0
 
 
 func _init(random_seed := 1) -> void:
@@ -66,8 +79,11 @@ func _init(random_seed := 1) -> void:
 # --- Masukan ---------------------------------------------------------------
 
 ## Event: {id, type: "chat"|"like"|"gift", user_id, name, text, count}
-## Mengembalikan status: accepted, duplicate, invalid, ignored, active, cooldown, full.
+## Mengembalikan status: accepted, duplicate, invalid, ignored, active, cooldown, full,
+## closed (siaran dihentikan host), blocked (penonton diblokir host).
 func submit_event(event: Dictionary) -> String:
+	if not accepting:
+		return "closed"
 	var event_id := str(event.get("id", ""))
 	var user_id := str(event.get("user_id", ""))
 	var type := str(event.get("type", ""))
@@ -79,6 +95,8 @@ func submit_event(event: Dictionary) -> String:
 		return "invalid"
 	if _seen_events.has(event_id):
 		return "duplicate"
+	if blocked_users.has(user_id):
+		return "blocked"
 	_remember_event(event_id)
 	var safe_name := NameFilter.clean(str(event.get("name", "")), user_id)
 	match type:
@@ -88,8 +106,12 @@ func submit_event(event: Dictionary) -> String:
 			_charge_shield(user_id, raw_count)
 			return "accepted"
 		"gift":
-			return _on_gift(user_id, safe_name)
-	if not str(event.get("text", "")).strip_edges().to_lower().begins_with("bakso"):
+			return _on_gift(user_id, safe_name) if gift_enabled else "ignored"
+	var text := str(event.get("text", ""))
+	if not text.strip_edges().to_lower().begins_with("bakso"):
+		var safe_text := NameFilter.clean_comment(text)
+		if safe_text != "":
+			_emit("comment", {"user_id": user_id, "name": safe_name, "text": safe_text})
 		return "ignored"
 	return _join(user_id, safe_name, false)
 
@@ -116,7 +138,7 @@ func _join(user_id: String, safe_name: String, gift_look: bool) -> String:
 	_cooldowns.erase(user_id)
 	_pending_users[user_id] = true
 	pending.append({"user_id": user_id, "name": safe_name, "gift_look": gift_look})
-	_emit("joined", {"name": safe_name})
+	_emit("joined", {"user_id": user_id, "name": safe_name})
 	return "accepted"
 
 
@@ -162,6 +184,61 @@ func shield_cooldown_ticks(user_id: String) -> int:
 	return maxi(0, _shield_ready.get(user_id, 0) - tick_count)
 
 
+# --- Tingkat mutasi dan XP gratis (GDD §5) ----------------------------------
+
+func tier_of(user_id: String) -> int:
+	var xp: int = profiles[user_id].xp if profiles.has(user_id) else 0
+	var tier := 1
+	for i in Config.TIERS.size():
+		if xp >= Config.TIERS[i].xp:
+			tier = i + 1
+	return tier
+
+
+func _profile(user_id: String, safe_name: String) -> Dictionary:
+	if not profiles.has(user_id):
+		profiles[user_id] = {"name": safe_name, "xp": 0, "bowls": 0, "waves": 0}
+	return profiles[user_id]
+
+
+func _award(user_id: String, xp: int) -> void:
+	if not profiles.has(user_id):
+		return
+	profiles[user_id].xp += xp
+	var unit := _user_units.get(user_id) as Unit
+	if unit != null and unit.is_soldier() and unit.hp > 0 and tier_of(user_id) > unit.tier:
+		_set_tier(unit, tier_of(user_id))
+		unit.evolve_timer = Config.EVOLVE_TIME
+		_emit("evolve", {"unit": unit, "pos": unit.pos, "name": unit.display_name, "user_id": user_id, "tier": unit.tier})
+
+
+## HP yang sudah hilang tetap hilang, supaya naik tingkat bukan penyembuhan penuh.
+func _set_tier(unit: Unit, tier: int) -> void:
+	var lost := unit.max_hp - unit.hp
+	unit.tier = tier
+	unit.max_hp = Config.TIERS[tier - 1].hp
+	unit.hp = unit.max_hp - lost
+
+
+# --- Kontrol host ----------------------------------------------------------
+
+## Penonton yang diblokir tidak bisa ikut lagi dan namanya hilang dari layar. Prajuritnya tetap
+## bertempur tanpa nama asli supaya hasil gelombang tidak berubah.
+func block_user(user_id: String) -> void:
+	blocked_users[user_id] = true
+	var safe_name := NameFilter.neutral(user_id)
+	if _user_units.has(user_id):
+		(_user_units[user_id] as Unit).display_name = safe_name
+	if profiles.has(user_id):
+		profiles[user_id].name = safe_name
+	pending = pending.filter(func(entry: Dictionary) -> bool: return entry.user_id != user_id)
+	_pending_users.erase(user_id)
+
+
+func unblock_user(user_id: String) -> void:
+	blocked_users.erase(user_id)
+
+
 # --- Kontrol operator ------------------------------------------------------
 
 func start_wave_now() -> void:
@@ -194,6 +271,7 @@ func tick() -> void:
 	phase_time += dt
 	for unit in customers + soldiers + zombies:
 		unit.prev_pos = unit.pos
+		unit.evolve_timer = maxf(0.0, unit.evolve_timer - dt)
 		if unit.gift_timer > 0.0:
 			unit.gift_timer = maxf(0.0, unit.gift_timer - dt)
 			# Tampilan baru muncul di puncak animasi.
@@ -252,12 +330,26 @@ func _set_phase(next: Phase) -> void:
 func _start_wave() -> void:
 	wave_size = Config.WAVES[mini(wave_number, Config.WAVES.size()) - 1]
 	wave_size += maxi(0, wave_number - Config.WAVES.size()) * Config.HEAVY_WAVE_GROWTH
+	@warning_ignore("integer_division")
+	wave_size = wave_size * difficulty.percent / 100
 	wave_to_spawn = wave_size
 	trolls_to_spawn = Config.TROLLS[mini(wave_number, Config.TROLLS.size()) - 1]
 	trolls_to_spawn += maxi(0, wave_number - Config.TROLLS.size())
+	@warning_ignore("integer_division")
+	trolls_to_spawn = trolls_to_spawn * difficulty.percent / 100
 	_spawn_timer = 0.0
-	like_engine.start_wave(wave_size * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP)
+	var total_hp := wave_size * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP
+	like_engine.start_wave(total_hp)
+	_wave_fighters.clear()
+	_wave_wall_loss = 0
+	_wave_time_budget = Difficulty.time_budget(wave_size, _spawn_interval(), total_hp)
+	_wave_started = time
 	_set_phase(Phase.UNDER_ATTACK)
+
+
+func _spawn_interval() -> float:
+	# Musuh juga datang lebih rapat; tanpa ini pasukan besar tidak pernah merasakan kenaikannya.
+	return (Config.SPAWN_INTERVAL_HEAVY if heavy_wave() else Config.SPAWN_INTERVAL_NORMAL) * 100.0 / difficulty.percent
 
 
 func enemies_left() -> int:
@@ -281,7 +373,7 @@ func _spawn_zombies(dt: float) -> void:
 	_spawn_timer -= dt
 	if _spawn_timer > 0.0:
 		return
-	_spawn_timer += Config.SPAWN_INTERVAL_HEAVY if heavy_wave() else Config.SPAWN_INTERVAL_NORMAL
+	_spawn_timer += _spawn_interval()
 	wave_to_spawn -= 1
 	add_zombie(Vector2(rng.randf_range(-Config.ARENA_HALF_WIDTH, Config.ARENA_HALF_WIDTH), Config.SPAWN_Y))
 
@@ -313,11 +405,13 @@ func _troll_at_gate() -> bool:
 
 
 ## Untuk uji performa dan tampilan saja.
-func add_test_soldier(user_id: String, display_name: String, at: Vector2) -> Unit:
+func add_test_soldier(user_id: String, display_name: String, at: Vector2, tier := 1) -> Unit:
 	var soldier := _new_unit(at, Config.SOLDIER_HP)
 	soldier.user_id = user_id
 	soldier.display_name = display_name
 	soldier.state = Unit.State.FIGHTING
+	_profile(user_id, display_name).xp = Config.TIERS[tier - 1].xp
+	_set_tier(soldier, tier)
 	_user_units[user_id] = soldier
 	soldiers.append(soldier)
 	return soldier
@@ -406,7 +500,9 @@ func _update_customers(dt: float) -> void:
 		unit.state = Unit.State.MUTATING
 		unit.timer = Config.MUTATE_TIME
 		soldiers.append(unit)
-		_emit("mutate", {"unit": unit, "pos": unit.pos})
+		_profile(unit.user_id, unit.display_name).bowls += 1
+		_set_tier(unit, tier_of(unit.user_id))
+		_emit("mutate", {"unit": unit, "pos": unit.pos, "name": unit.display_name, "user_id": unit.user_id, "tier": unit.tier})
 
 
 func _update_soldiers(dt: float) -> void:
@@ -480,8 +576,11 @@ func _fight(unit: Unit, dt: float) -> void:
 		_move(unit, target.pos + Vector2(cos(angle), sin(angle)) * (0.9 + target.radius), Config.SOLDIER_SPEED, dt)
 	elif unit.attack_timer <= 0.0:
 		unit.attack_timer = Config.ATTACK_INTERVAL
-		var dealt := _damage(target, Config.SOLDIER_DAMAGE)
+		var dealt := _damage(target, Config.TIERS[unit.tier - 1].damage)
 		if dealt > 0:
+			_wave_fighters[unit.user_id] = true
+			if target.is_troll:
+				target.hit_by[unit.user_id] = true
 			_emit("hit", {"unit": unit, "target": target, "pos": target.pos, "amount": dealt})
 
 
@@ -591,7 +690,10 @@ func _remove_dead() -> void:
 			# Putuskan rujukan silang agar objeknya dibebaskan.
 			zombies[i].target = null
 			_emit("zombie_down", {"pos": zombies[i].pos, "troll": zombies[i].is_troll})
+			var troll_fighters := zombies[i].hit_by
 			zombies.remove_at(i)
+			for user_id in troll_fighters:
+				_award(user_id, Config.XP_TROLL)
 	for i in range(soldiers.size() - 1, -1, -1):
 		var soldier := soldiers[i]
 		if soldier.hp <= 0:
@@ -674,6 +776,7 @@ func _apply_throw(packet: int, target: Unit) -> int:
 # --- Tembok, gelombang, runtuh ---------------------------------------------
 
 func _hit_wall(amount: int) -> void:
+	_wave_wall_loss += mini(amount, wall_hp)
 	wall_hp = maxi(0, wall_hp - amount)
 	_wall_quiet = 0.0
 	_regen_timer = 0.0
@@ -701,7 +804,13 @@ func _check_wave_end() -> void:
 		return
 	like_engine.end_wave()
 	best_wave = maxi(best_wave, wave_number)
-	_emit("wave_won", {"wave": wave_number})
+	var step := difficulty.record_win((time - _wave_started) / _wave_time_budget, float(_wave_wall_loss) / Config.WALL_HP)
+	_emit("wave_won", {"wave": wave_number, "harder": step > 0})
+	for user_id in _wave_fighters:
+		if profiles.has(user_id):
+			profiles[user_id].waves += 1
+		_award(user_id, Config.XP_FIGHT + Config.XP_WIN)
+	_wave_fighters.clear()
 	wave_number += 1
 	_set_phase(Phase.NORMAL)
 
@@ -718,10 +827,16 @@ func _collapse() -> void:
 		soldier.target = null
 		_user_units.erase(soldier.user_id)
 	soldiers.clear()
+	for user_id in _wave_fighters:
+		_award(user_id, Config.XP_FIGHT)
+	_wave_fighters.clear()
+	difficulty.reset()
 	# Pelanggan yang belum bertempur kembali ke depan antrean, urutannya tetap.
 	var returning: Array[Dictionary] = []
 	for unit in customers:
 		_user_units.erase(unit.user_id)
+		if blocked_users.has(unit.user_id):
+			continue
 		_pending_users[unit.user_id] = true
 		returning.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0})
 	customers.clear()

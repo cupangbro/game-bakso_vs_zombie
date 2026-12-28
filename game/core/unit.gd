@@ -20,6 +20,12 @@ var attack_timer := 0.0
 var target: RefCounted = null
 var attackers := 0
 var slot := -1
+## 1 sampai Config.TIERS.size().
+var tier := 1
+## Sisa waktu animasi naik tingkat.
+var evolve_timer := 0.0
+## Hanya troll: ID pemain yang pernah memukulnya.
+var hit_by := {}
 var gift_look := false
 ## Sisa waktu animasi mutasi kosmetik. Tidak mengubah state atau statistik.
 var gift_timer := 0.0

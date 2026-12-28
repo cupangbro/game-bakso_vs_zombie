@@ -14,6 +14,7 @@ func _initialize() -> void:
 	await _test_reset_stops_scenario("30v30", 1.0)
 	await _test_reset_stops_scenario("demo", 3.0)
 	await _test_reset_stops_scenario("likes100k", 3.0)
+	await _test_host_panel()
 	print("%d gagal" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -36,6 +37,70 @@ func _test_reset_stops_scenario(scenario: String, seconds_before: float) -> void
 	print("%s reset skenario %s" % ["LULUS" if used and clean else "GAGAL", scenario])
 	main.queue_free()
 	await process_frame
+
+
+## Menekan tombol asli di panel host.
+func _test_host_panel() -> void:
+	var main := Main.new()
+	main._args = {"scenario": "demo"}
+	root.add_child(main)
+	main.host.show()
+	_advance(main, 3.0)
+	_check(not main._recent.is_empty(), "penonton terakhir tercatat")
+	var target: String = main._recent[0].user_id
+	var target_name: String = main._recent[0].name
+	_press_host(main, "Blokir %s" % target_name)
+	_check(main.sim.blocked_users.has(target), "blokir")
+	_check(main._recent.any(func(person: Dictionary) -> bool: return person.blocked), "tetap di daftar")
+
+	_press_host(main, "Narator: bicara")
+	_check(main.narrator.muted, "bisu")
+	_advance(main, 1.0)
+	_press_host(main, "Narator: BISU")
+	_check(not main.narrator.muted, "bicara lagi")
+	_press_host(main, "Efek gift: visual saja")
+	_check(not main.sim.gift_enabled, "gift mati")
+
+	_press_host(main, "Jeda permainan")
+	var ticks: int = main.sim.tick_count
+	_advance(main, 2.0)
+	_check(main.sim.tick_count == ticks, "jeda menghentikan waktu")
+	_press_host(main, "Lanjutkan permainan")
+	_press_host(main, "STOP DARURAT")
+	ticks = main.sim.tick_count
+	var likes: int = main.sim.like_engine.accepted_likes
+	main.sim.submit_event(main.source.like(main.source.viewer(3), 50))
+	_advance(main, 2.0)
+	_check(main.sim.tick_count == ticks and main.sim.like_engine.accepted_likes == likes, "stop menolak event")
+	_check(main.hud.curtain and main.narrator.waiting() == 0, "tirai dan narator kosong")
+	_press_host(main, "LANJUTKAN SIARAN")
+	_advance(main, 1.0)
+	_check(main.sim.tick_count > ticks and main.sim.accepting, "siaran lanjut")
+
+	_press_host(main, "Sesi baru")
+	_check(main.sim.tick_count > ticks, "sesi baru perlu ditekan dua kali")
+	_advance(main, 0.1)
+	_press_host(main, "Tekan lagi untuk menghapus sesi ini")
+	_check(main.sim.tick_count == 0, "sesi baru")
+	_check(not main.sim.gift_enabled and main.sim.blocked_users.has(target), "pilihan aman host bertahan")
+	main.queue_free()
+	await process_frame
+
+
+func _check(passed: bool, label: String) -> void:
+	if not passed:
+		_failures += 1
+	print("%s panel host: %s" % ["LULUS" if passed else "GAGAL", label])
+
+
+func _press_host(main: Main, label: String) -> void:
+	main._process(0.0)
+	for button: Button in main.host.find_children("*", "Button", true, false):
+		if button.text == label and not button.is_queued_for_deletion():
+			button.pressed.emit()
+			return
+	_failures += 1
+	printerr("tombol host %s tidak ada" % label)
 
 
 func _advance(main: Main, seconds: float) -> void:

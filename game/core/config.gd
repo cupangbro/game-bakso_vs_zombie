@@ -28,6 +28,11 @@ const WAVE_REST := 10.0
 const SPAWN_INTERVAL_NORMAL := 1.0
 const SPAWN_INTERVAL_HEAVY := 0.4
 
+# Kesulitan otomatis (GDD §8): jumlah zombie dikali persen ini, HP tiap zombie tetap.
+const DIFFICULTY_WINDOW := 3
+const DIFFICULTY_MAX_PERCENT := 300
+const DIFFICULTY_REFERENCE_DPS := 20.0 # setara dua prajurit biasa
+
 # Batas unit (GDD §20)
 const MAX_SOLDIERS := 100
 const MAX_ZOMBIES := 100
@@ -44,9 +49,19 @@ const EAT_TIME := 4.0
 const MUTATE_TIME := 1.5
 const REJOIN_COOLDOWN := 10.0
 
+# Tingkat mutasi (GDD §5). Dibuka lewat XP gratis; gift tidak memengaruhi statistik.
+const TIERS: Array[Dictionary] = [
+	{"name": "Prajurit Biasa", "hp": 100, "damage": 10, "xp": 0},
+	{"name": "Prajurit Besi", "hp": 140, "damage": 14, "xp": 30},
+	{"name": "Berserker", "hp": 180, "damage": 18, "xp": 80},
+]
+const XP_FIGHT := 10 # ikut memukul zombie di gelombang itu, menang atau kalah
+const XP_WIN := 10
+const XP_TROLL := 20 # ikut memukul troll yang kalah
+const EVOLVE_TIME := 1.2 # hanya animasi
+
 # Tempur
 const SOLDIER_HP := 100
-const SOLDIER_DAMAGE := 10
 const SOLDIER_SPEED := 3.0
 const ZOMBIE_HP := 100
 const ZOMBIE_DAMAGE_SOLDIER := 5
@@ -90,3 +105,13 @@ const CHASE_LIMIT_Y := -6.5
 const ENTRANCE_Y := 13.0
 const GATE := Vector2(0.0, 0.0)
 const CART := Vector2(0.0, 3.6)
+
+# Narator (GDD §12), dalam detik waktu nyata
+const NARRATOR_GAP := 0.6
+const NARRATOR_ROUTINE_GAP := 5.0
+const NARRATOR_USER_GAP := 30.0
+const NARRATOR_ALERT_AGE := 5.0
+const NARRATOR_GIFT_AGE := 25.0
+const NARRATOR_AGE := 12.0
+const NARRATOR_QUEUE := 8
+const NARRATOR_TIMEOUT := 12.0

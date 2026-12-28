@@ -176,11 +176,17 @@ static func customer(variant: int, with_bowl := false) -> ArrayMesh:
 
 ## P01 Prajurit biasa: helm bulat, kain pelindung, pedang dan tameng kayu.
 ## Versi emas adalah tampilan kosmetik gift; statistiknya sama.
-static func soldier(golden: bool) -> ArrayMesh:
+## P01 Prajurit biasa, P02 Prajurit besi (silver/biru), P03 Berserker (coklat/hijau, lebih lebar).
+## Tampilan emas dari gift hanya mengganti warna; senjata tetap menunjukkan tingkatnya.
+static func soldier(tier: int, golden: bool) -> ArrayMesh:
 	var skin := Color(0.88, 0.62, 0.42)
-	var armor := Color(1.0, 0.78, 0.18) if golden else Color(0.82, 0.3, 0.18)
-	var cloth := Color(0.95, 0.9, 0.7) if golden else Color(0.82, 0.66, 0.44)
-	var blade := Color(1.0, 0.95, 0.7) if golden else Color(0.88, 0.74, 0.5)
+	var armor: Color = [Color(0.82, 0.3, 0.18), Color(0.74, 0.78, 0.84), Color(0.42, 0.26, 0.15)][tier - 1]
+	var cloth: Color = [Color(0.82, 0.66, 0.44), Color(0.2, 0.38, 0.72), Color(0.3, 0.55, 0.24)][tier - 1]
+	var blade: Color = [Color(0.88, 0.74, 0.5), Color(0.9, 0.94, 1.0), Color(0.8, 0.84, 0.86)][tier - 1]
+	if golden:
+		armor = Color(1.0, 0.78, 0.18)
+		cloth = cloth.lerp(Color(0.95, 0.9, 0.7), 0.6)
+		blade = Color(1.0, 0.95, 0.7)
 	var head := Vector3(0, 1.1, 0.02)
 	var parts := _villager(cloth, Color(0.4, 0.27, 0.17), skin)
 	parts.append_array([
@@ -193,16 +199,38 @@ static func soldier(golden: bool) -> ArrayMesh:
 		[ball(0.31, 0.8), armor, head + Vector3(0, 0.12, -0.04)],
 		[tube(0.31, 0.35, 0.06), armor.darkened(0.25), head + Vector3(0, 0.12, -0.03), Vector3(-8, 0, 0)],
 		[ball(0.1), CREAM, head + Vector3(0, 0.4, -0.05)],
-		# Pedang kayu di tangan kanan, tameng di tangan kiri.
 		limb(Vector3(0.32, 0.78, 0), Vector3(0.42, 0.62, 0.22), 0.09, 0.07, cloth),
 		[ball(0.08), skin, Vector3(0.43, 0.62, 0.26)],
-		limb(Vector3(0.43, 0.6, 0.2), Vector3(0.46, 0.95, 0.86), 0.055, 0.04, blade),
-		[box(0.26, 0.06, 0.08), WOOD, Vector3(0.435, 0.68, 0.34), Vector3(-60, 0, 0)],
 		limb(Vector3(-0.32, 0.78, 0), Vector3(-0.42, 0.62, 0.2), 0.09, 0.07, cloth),
-		[tube(0.24, 0.24, 0.06), WOOD, Vector3(-0.42, 0.62, 0.28), Vector3(90, 0, 0)],
-		[ring(0.26, 0.05), armor, Vector3(-0.42, 0.62, 0.3), Vector3(90, 0, 0)],
-		[ball(0.07), armor, Vector3(-0.42, 0.62, 0.33)],
 	])
+	if tier == 3:
+		# Kapak mainan besar, bahu tebal, dan ikat kepala hijau tanpa tameng.
+		parts.append_array([
+			limb(Vector3(0.42, 0.4, 0.12), Vector3(0.48, 1.35, 0.62), 0.05, 0.05, WOOD),
+			[tube(0.36, 0.36, 0.09), blade, Vector3(0.48, 1.24, 0.6), Vector3(0, 0, 90), Vector3(1, 1, 0.8)],
+			[tube(0.12, 0.12, 0.13), armor, Vector3(0.48, 1.24, 0.58), Vector3(0, 0, 90)],
+			[ball(0.08), skin, Vector3(-0.43, 0.62, 0.24)],
+			[ball(0.21, 0.75), armor, Vector3(-0.36, 0.84, 0)],
+			[ball(0.21, 0.75), armor, Vector3(0.36, 0.84, 0)],
+			[tube(0.36, 0.37, 0.08), cloth.lightened(0.15), head + Vector3(0, 0.1, -0.03), Vector3(-8, 0, 0)],
+		])
+		for side in [-1.0, 1.0]:
+			parts.append([tube(0.01, 0.07, 0.22), CREAM, head + Vector3(side * 0.31, 0.27, -0.04), Vector3(0, 0, side * -40)])
+	else:
+		# Pedang di tangan kanan, tameng di tangan kiri.
+		var length := 0.86 if tier == 1 else 1.0
+		parts.append_array([
+			limb(Vector3(0.43, 0.6, 0.2), Vector3(0.46, 0.95, length), 0.055 if tier == 1 else 0.07, 0.04, blade),
+			[box(0.26, 0.06, 0.08), WOOD, Vector3(0.435, 0.68, 0.34), Vector3(-60, 0, 0)],
+			[tube(0.24, 0.24, 0.06), WOOD if tier == 1 else cloth, Vector3(-0.42, 0.62, 0.28), Vector3(90, 0, 0)],
+			[ring(0.26, 0.05), armor, Vector3(-0.42, 0.62, 0.3), Vector3(90, 0, 0)],
+			[ball(0.07), armor, Vector3(-0.42, 0.62, 0.33)],
+		])
+	if tier == 2:
+		# Jambul biru dan pelindung kaki.
+		parts.append([box(0.06, 0.16, 0.4), cloth, head + Vector3(0, 0.38, -0.08)])
+		for side in [-1.0, 1.0]:
+			parts.append([ball(0.12), armor, Vector3(side * 0.15, 0.24, 0.08), Vector3.ZERO, Vector3(1, 1.3, 0.8)])
 	return build(parts)
 
 
@@ -539,12 +567,33 @@ static func table() -> ArrayMesh:
 	])
 
 
+## Rumah kampung beratap tajug bertingkat: empat sisi, landai di bawah dan curam di atas.
 static func house(wall: Color, roof: Color) -> ArrayMesh:
-	return build([
-		[box(1.7, 1.3, 1.6), wall, Vector3(0, 0.65, 0)],
-		[tube(0.0, 1.55, 1.0), roof, Vector3(0, 1.8, 0), Vector3(0, 18, 0)],
-		[box(0.45, 0.8, 0.05), WOOD, Vector3(0, 0.4, 0.82)],
-	])
+	var trim := roof.darkened(0.25)
+	var parts := [
+		[box(2.1, 0.16, 2.0), Color(0.7, 0.66, 0.6), Vector3(0, 0.08, 0)],
+		[box(1.6, 1.15, 1.45), wall, Vector3(0, 0.72, -0.1)],
+		[_four_sided(0.95, 1.75, 0.5), roof, Vector3(0, 1.52, 0), Vector3(0, 45, 0)],
+		[_four_sided(0.95, 0.98, 0.07), trim, Vector3(0, 1.8, 0), Vector3(0, 45, 0)],
+		[_four_sided(0.12, 0.85, 0.85), roof.lightened(0.08), Vector3(0, 2.25, 0), Vector3(0, 45, 0)],
+		[ball(0.13), trim, Vector3(0, 2.72, 0)],
+		[box(0.42, 0.85, 0.05), WOOD, Vector3(0, 0.6, 0.64)],
+		[ball(0.04), METAL, Vector3(0.13, 0.6, 0.68)],
+	]
+	for side in [-1.0, 1.0]:
+		parts.append([box(0.32, 0.38, 0.05), WOOD, Vector3(side * 0.52, 0.8, 0.64)])
+		parts.append([box(0.22, 0.28, 0.06), Color(1.0, 0.88, 0.55), Vector3(side * 0.52, 0.8, 0.65)])
+		parts.append([tube(0.06, 0.07, 1.2), WOOD, Vector3(side * 0.92, 0.7, 0.9)])
+		# Pot tanaman di teras.
+		parts.append([tube(0.14, 0.1, 0.2), Color(0.75, 0.38, 0.22), Vector3(side * 0.62, 0.26, 0.95)])
+		parts.append([ball(0.19), Color(0.3, 0.6, 0.3), Vector3(side * 0.62, 0.48, 0.95)])
+	return build(parts)
+
+
+static func _four_sided(top: float, bottom: float, height: float) -> CylinderMesh:
+	var mesh := tube(top, bottom, height)
+	mesh.radial_segments = 4
+	return mesh
 
 
 static func tree() -> ArrayMesh:
@@ -553,6 +602,24 @@ static func tree() -> ArrayMesh:
 		[ball(0.75), Color(0.2, 0.5, 0.28), Vector3(0, 1.4, 0)],
 		[ball(0.5), Color(0.27, 0.6, 0.32), Vector3(0.2, 2.0, 0.1)],
 	])
+
+
+static func coconut_palm() -> ArrayMesh:
+	var parts := [
+		limb(Vector3.ZERO, Vector3(0.12, 1.2, 0), 0.17, 0.13, WOOD.lightened(0.12)),
+		limb(Vector3(0.12, 1.15, 0), Vector3(0.35, 2.4, 0), 0.13, 0.1, WOOD.lightened(0.12)),
+	]
+	for i in 3:
+		parts.append([ball(0.13), Color(0.5, 0.62, 0.25), Vector3(0.35, 2.3, 0) + Vector3(0.16, 0, 0).rotated(Vector3.UP, i * TAU / 3)])
+	for i in 7:
+		# Pelepah: naik sedikit dari pucuk lalu merunduk.
+		var turn := i * TAU / 7
+		var middle := Vector3(0.35, 2.4, 0) + Vector3(0.6, 0.22, 0).rotated(Vector3.UP, turn)
+		var green := Color(0.24, 0.56, 0.28) if i % 2 == 0 else Color(0.3, 0.64, 0.3)
+		for piece in [[Vector3(0.35, 2.4, 0), middle, 0.1, 0.17],
+				[middle, Vector3(0.35, 2.4, 0) + Vector3(1.15, -0.2, 0).rotated(Vector3.UP, turn), 0.17, 0.03]]:
+			parts.append(limb(piece[0], piece[1], piece[2], piece[3], green))
+	return build(parts)
 
 
 static func wall_piece() -> ArrayMesh:
