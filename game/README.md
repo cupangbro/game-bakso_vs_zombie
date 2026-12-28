@@ -71,7 +71,7 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 ## Batasan
 
 - Perisai personal hanya untuk simulator. Atribusi like per ID dari TikTok belum diverifikasi (GDD §14A).
-- Model 3D adalah bentuk dasar sementara dan suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
+- Model 3D disusun dari bentuk dasar mengikuti gambar di `docs/concepts/`. Prajurit, pelanggan, zombie dan kampung masih sementara. Tulang dan animasi lengkap belum ada. Suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
 - Saringan nama hanya contoh sederhana, belum layak untuk LIVE.
 - Angka damage kadang rapat dengan nama troll atau tertutup panel atas; polesan HUD lanjutan dari review PR #6.
 - Saat 30 lawan 30, sebagian nama disembunyikan agar tidak bertumpuk.
