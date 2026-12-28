@@ -774,6 +774,10 @@ func test_biting_zombie_can_always_be_hit() -> void:
 	for case in [[60, 2], [60, 3], [100, 2], [100, 3]]:
 		sim = GameSim.new(case[1])
 		join(sim, Simulator.new(), case[0])
-		while sim.wave_number == 1 and sim.time < 90.0:
+		var front := 0.0
+		while sim.time < 90.0:
 			sim.tick()
+			for soldier in sim.soldiers:
+				front = minf(front, soldier.pos.y)
+		check(front >= Config.CHASE_LIMIT_Y, "barisan maju sampai %.1f" % front)
 		check(sim.wave_number > 1, "gelombang 1 macet dengan %d penonton" % case[0])

@@ -523,6 +523,10 @@ func _update_soldiers(dt: float) -> void:
 				_fight(unit, dt)
 	_separate(soldiers, dt)
 	_separate(zombies, dt)
+	# Barisan tidak pernah melewati batas kejar, supaya tidak hilang di balik panel atas.
+	for unit in soldiers:
+		if unit.state == Unit.State.FIGHTING:
+			unit.pos.y = maxf(unit.pos.y, Config.CHASE_LIMIT_Y)
 
 
 ## Mendorong unit yang terlalu rapat supaya karakter dan namanya tetap terbaca.
