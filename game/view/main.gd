@@ -48,6 +48,8 @@ func _ready() -> void:
 	voice = Voice.new()
 	voice.narrator = narrator
 	add_child(voice)
+	if DisplayServer.get_name() != "headless":
+		voice.fish.load_settings()
 	_new_session()
 	panel = SimulatorPanel.new()
 	var layer := CanvasLayer.new()
@@ -61,6 +63,13 @@ func _ready() -> void:
 	add_child(host)
 	host.action.connect(_on_host_action)
 	host.block_requested.connect(_on_block)
+	host.voice_settings.connect(func(key: String, voice_id: String) -> void:
+		voice.stop()
+		voice.fish.save_settings(key, voice_id))
+	host.voice_test.connect(func() -> void:
+		voice.stop()
+		voice.say("Halo semuanya! Bakso Pak Bakso sudah siap, ayo pesan!"))
+	host.show_voice_settings(voice.fish.voice_id, not voice.fish.api_key.is_empty())
 	# Saat mengukur atau memotret, jendela kedua tidak dibuka.
 	if DisplayServer.get_name() != "headless" and (not _args.has("seconds") or _args.has("host")):
 		_show_host()
@@ -189,8 +198,8 @@ func _process(delta: float) -> void:
 	world.refresh(alpha, view_delta)
 	hud.curtain = _stopped
 	hud.refresh(alpha, view_delta)
-	if not _paused and not _stopped:
-		voice.advance(delta)
+	# Tombol "Coba suara" tetap berfungsi saat jeda, tetapi narator tidak memulai kalimat baru.
+	voice.advance(delta, not _paused and not _stopped)
 	sfx.duck(voice.speaking(), delta)
 	if host.visible:
 		host.refresh(sim, {"stopped": _stopped, "paused": _paused, "muted": narrator.muted,

@@ -25,7 +25,9 @@ Panel host terbuka di jendela sendiri. Di OBS, tangkap hanya jendela permainan s
 - **Sesi baru** harus ditekan dua kali. Daftar blokir dan pilihan gift tetap berlaku.
 - **Blokir** mengeluarkan penonton dari antrean dan mengganti nama prajuritnya. Prajurit itu tetap bertempur sampai gugur.
 
-Narator memakai suara Indonesia bawaan sistem. Jika belum ada, pasang di macOS lewat System Settings > Accessibility > bagian suara sistem. Tanpa suara Indonesia, kalimatnya hanya tampil di panel host. Suaranya keluar lewat audio sistem, jadi OBS harus menangkap audio desktop.
+Narator memakai Fish Audio bila sudah diatur, dan suara Indonesia bawaan sistem sebagai cadangan. Tanpa keduanya, kalimat hanya tampil di panel host. Suara bawaan keluar lewat audio sistem, jadi OBS harus menangkap audio desktop.
+
+Untuk Fish Audio, isi kunci API dan tautan suara di panel host, tekan **Simpan suara**, lalu **Coba suara**. Kunci disimpan di `narator.cfg` dalam folder data aplikasi (di Mac: `~/Library/Application Support/BaksoMutant/`), bukan di repo. Berkas itu tidak terenkripsi. Kalimat narator, termasuk nama dan komentar yang lolos saringan, dikirim ke Fish Audio. Bawaannya model gratis `s3-pro-free` untuk uji coba; untuk siaran, ganti `model` di berkas itu menjadi `s3-pro` (berbayar). Jika layanan gagal atau lambat, kalimat itu dibacakan suara cadangan.
 
 ## Menguji
 

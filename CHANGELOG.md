@@ -4,6 +4,7 @@
 - Tambah tiga tingkat mutasi dari XP gratis: Prajurit Biasa, Prajurit Besi dan Berserker, masing-masing dengan model dan suara senjata sendiri. Gift tetap hanya visual.
 - Tambah kesulitan otomatis untuk gelombang berikutnya. Kesulitan tidak turun saat penonton pergi dan kembali ke awal setelah kampung runtuh.
 - Tambah narator dengan saringan nama dan komentar, serta panel host di jendela terpisah.
+- Tambah pilihan suara Fish Audio untuk narator, diatur dari panel host, dengan suara bawaan sistem sebagai cadangan.
 - Tambah suara tempur dan pengecilan efek suara saat narator bicara. Rumah dan pohon kampung diperbarui, dan angka damage tidak lagi tertutup panel atas atau menimpa nama troll.
 - Perbaiki saringan nama: angka pengganti huruf dan huruf berulang kini dikenali.
 - Tambah [riset sambungan TikTok LIVE](docs/research/tiktok-live.md). Belum ada akun atau konektor yang disambungkan.

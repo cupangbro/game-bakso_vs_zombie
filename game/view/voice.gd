@@ -1,20 +1,27 @@
 extends Node
-## Mengucapkan kalimat narator dengan suara bawaan sistem operasi, jadi gratis dan tanpa layanan luar.
-## Suara ini keluar lewat audio sistem, bukan bus audio Godot; OBS harus menangkap audio desktop.
+## Mengucapkan kalimat narator: Fish Audio bila sudah diatur, selain itu suara Indonesia bawaan sistem.
+## Suara sistem keluar lewat audio desktop, bukan bus audio Godot.
 
 const Config := preload("res://core/config.gd")
+const FishTts := preload("res://view/fish_tts.gd")
 const Narrator := preload("res://core/narrator.gd")
 
 var narrator: Narrator
+var fish: FishTts
 var last_line := ""
 
 var _voice := ""
 var _voice_name := ""
 var _next_id := 1
 var _busy := 0.0
+var _on_fish := false
 
 
 func _ready() -> void:
+	fish = FishTts.new()
+	add_child(fish)
+	fish.failed.connect(_on_fish_failed)
+	fish.ready_to_play.connect(func() -> void: _busy = Config.NARRATOR_TIMEOUT)
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		return
 	# Hanya suara Indonesia. Suara Inggris membaca kalimat Indonesia dengan keliru.
@@ -26,26 +33,55 @@ func _ready() -> void:
 
 
 func status() -> String:
-	if _voice.is_empty():
-		return "suara Indonesia tidak ditemukan, narator hanya teks"
-	return "suara %s" % _voice_name
+	var backup := "suara %s" % _voice_name if not _voice.is_empty() else "hanya teks"
+	if fish.usable():
+		return "Fish Audio"
+	if not fish.problem.is_empty():
+		return "Fish Audio %s, memakai %s" % [fish.problem, backup]
+	return backup
 
 
 func speaking() -> bool:
 	return _busy > 0.0
 
 
-func advance(delta: float) -> void:
+func advance(delta: float, may_start := true) -> void:
 	if _busy > 0.0:
 		_busy -= delta
 		if _busy <= 0.0:
 			_stop_voice() # melewati batas waktu
-		elif not _voice.is_empty() and _busy < Config.NARRATOR_TIMEOUT - 0.5 and not DisplayServer.tts_is_speaking():
+		elif _busy < Config.NARRATOR_TIMEOUT - 0.5 and _finished():
 			_busy = 0.0
-	var line := narrator.advance(delta, speaking())
-	if line.is_empty():
+	if not may_start:
 		return
+	var line := narrator.advance(delta, speaking())
+	if not line.is_empty():
+		say(line)
+
+
+func say(line: String) -> void:
 	last_line = line
+	_on_fish = fish.usable()
+	if _on_fish:
+		# Waktu menunggu jawaban; saat audio mulai, batas waktunya dihitung ulang.
+		_busy = Config.NARRATOR_TIMEOUT
+		fish.speak(line)
+	else:
+		_say_with_system(line)
+
+
+func _finished() -> bool:
+	if _on_fish:
+		return not fish.waiting() and not fish.playing()
+	return not _voice.is_empty() and not DisplayServer.tts_is_speaking()
+
+
+func _on_fish_failed() -> void:
+	_say_with_system(last_line)
+
+
+func _say_with_system(line: String) -> void:
+	_on_fish = false
 	if _voice.is_empty():
 		_busy = 1.0 + line.length() * 0.06 # perkiraan, supaya urutan teks tetap wajar
 		return
@@ -61,9 +97,11 @@ func stop() -> void:
 
 
 func _stop_voice() -> void:
+	fish.stop()
 	if not _voice.is_empty():
 		DisplayServer.tts_stop()
 
 
 func _exit_tree() -> void:
-	_stop_voice()
+	if not _voice.is_empty():
+		DisplayServer.tts_stop()
