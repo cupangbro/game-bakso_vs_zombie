@@ -63,6 +63,19 @@ func settle(packet: int, applied: int, packet_wave_id: int) -> void:
 		wave_applied += applied
 
 
+## Saldo yang tidak cocok (berkas disunting atau rusak) tidak dipakai.
+func restore(saved: Dictionary) -> void:
+	accepted_likes = saved.accepted_likes
+	remainder = saved.remainder
+	reserve = saved.reserve
+	applied_total = saved.applied_total
+	if not is_balanced() or remainder != accepted_likes % Config.LIKES_PER_CREDIT:
+		accepted_likes = 0
+		remainder = 0
+		reserve = 0
+		applied_total = 0
+
+
 func is_balanced() -> bool:
 	@warning_ignore("integer_division")
 	var earned := (accepted_likes / Config.LIKES_PER_CREDIT) * Config.DAMAGE_PER_CREDIT

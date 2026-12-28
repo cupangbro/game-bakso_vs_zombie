@@ -15,7 +15,11 @@ const THROW_STANCE_TIME := 1.4
 const VENDOR_SPOT := Vector3(-2.35, 0, 3.0)
 const BUNKER := Vector3(5.2, 0, 11.5)
 
+const SUN_ENERGY := 0.75
+const SUN_ENERGY_NO_SHADOW := 2.0
+
 var sim: GameSim
+var unit_shadows := true
 var camera: Camera3D
 
 var _meshes := {}
@@ -42,6 +46,7 @@ var _bubbles := {}
 var _shake := 0.0
 var _attack_flash := {}
 var _clock := 0.0
+var _sun: DirectionalLight3D
 
 
 func setup(game: GameSim) -> void:
@@ -99,9 +104,10 @@ func _build_scene() -> void:
 	add_child(camera)
 	camera.look_at_from_position(Vector3(0, 24.5, 20.5), Vector3(0, 0, -0.2))
 
-	var sun := DirectionalLight3D.new()
+	_sun = DirectionalLight3D.new()
+	var sun := _sun
 	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 0.75
+	sun.light_energy = SUN_ENERGY
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -154,6 +160,23 @@ func _add(mesh: Mesh, at: Vector3) -> MeshInstance3D:
 	node.position = at
 	add_child(node)
 	return node
+
+
+## Tingkat 0 lengkap, 1 tanpa bayangan karakter, 2 tanpa semua bayangan dan resolusi 3D lebih rendah.
+func set_quality(level: int) -> void:
+	unit_shadows = level == 0
+	_sun.shadow_enabled = level < 2
+	# Perender Compatibility mencampur cahaya berbayang secara terpisah, sehingga lebih terang.
+	_sun.light_energy = SUN_ENERGY if level < 2 else SUN_ENERGY_NO_SHADOW
+	for node: MeshInstance3D in _unit_nodes.values() + _pool:
+		_apply_shadow(node)
+	get_viewport().msaa_3d = Viewport.MSAA_2X if level < 2 else Viewport.MSAA_DISABLED
+	get_viewport().scaling_3d_scale = 1.0 if level < 2 else 0.75
+
+
+func _apply_shadow(node: MeshInstance3D) -> void:
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if unit_shadows \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func handle_fx(item: Dictionary) -> void:
@@ -245,6 +268,7 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	if node == null:
 		node = _pool.pop_back() if not _pool.is_empty() else _add(null, Vector3.ZERO)
 		node.visible = true
+		_apply_shadow(node)
 		node.rotation = Vector3(0, 0.0 if unit.is_zombie else PI, 0)
 		_unit_nodes[unit.id] = node
 	var key := "troll_" + _troll_pose(unit) if unit.is_troll else "zombie"

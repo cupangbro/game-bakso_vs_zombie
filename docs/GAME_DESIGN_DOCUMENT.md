@@ -458,6 +458,10 @@ Dibuat 28 Desember 2026 di `game/`. Angkanya usulan dan bisa diubah di `game/cor
 - **Narator.** Kalimat template dan komentar yang lolos saringan dibacakan dengan Fish Audio bila diatur, atau suara Indonesia bawaan sistem. Urutannya peringatan, terima kasih gift, cerita, lalu pesanan dan komentar. Pesanan yang ramai digabung menjadi satu kalimat.
 - **Panel host.** Jendela terpisah berisi stop darurat, jeda, bisu, baca komentar, gift visual atau mati (`GIFT_VISUAL_ONLY` atau `GIFT_OFF`), sesi baru, dan blokir penonton. Peran host tidak berubah.
 
+### P2 bagian pertama di simulator lokal
+
+Progres kini bertahan setelah aplikasi ditutup atau mati mendadak, sesuai tabel §19, menggantikan aturan P0 bahwa setiap aplikasi dibuka selalu mulai dari level 1. Kualitas gambar menyesuaikan FPS tanpa mengubah hasil tempur. Belum dikerjakan: penyimpanan ID event antarsesi, reconnect, dan uji berjalan lama.
+
 Hasil riset sambungan LIVE ada di [docs/research/tiktok-live.md](research/tiktok-live.md).
 
 **Metrik evaluasi (tanpa target angka yang belum terbukti):** waktu sampai pendaftar melihat avatarnya, waktu antre, latensi event, durasi tonton, persentase kembali pada sesi berikutnya, variasi interaksi organik, win/loss rate per level, waktu rebirth, FPS/CPU/GPU/memori, error/reconnect, jumlah event tertahan dan alert moderasi. Evaluasi dukungan gift agregat sebagai data operasional, bukan mengoptimalkan pengeluaran individu.

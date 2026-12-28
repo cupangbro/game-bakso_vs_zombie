@@ -16,13 +16,14 @@ var _status: Label
 var _people: VBoxContainer
 var _people_key := ""
 var _confirm := 0.0
+var _confirm_name := ""
 var _key_field: LineEdit
 var _voice_field: LineEdit
 
 
 func _init() -> void:
 	title = "Panel Host - jangan ditangkap OBS"
-	size = Vector2i(460, 860)
+	size = Vector2i(460, 960)
 	min_size = Vector2i(400, 600)
 	close_requested.connect(hide)
 
@@ -39,7 +40,7 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 8)
 	margin.add_child(column)
 	_add_button(column, "stop", 70, 24)
-	for name in ["pause", "mute", "comments", "gift", "reset"]:
+	for name in ["pause", "mute", "comments", "gift", "quality", "reset", "erase"]:
 		_add_button(column, name, 44, 18)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -98,10 +99,11 @@ func _add_button(parent: Node, name: String, height: int, font_size: int) -> voi
 	_buttons[name] = button
 
 
-## "Sesi baru" menghapus semua progres sesi, jadi perlu ditekan dua kali.
+## Tombol yang menghapus sesuatu perlu ditekan dua kali.
 func _press(name: String) -> void:
-	if name == "reset" and _confirm <= 0.0:
+	if name in ["reset", "erase"] and (_confirm <= 0.0 or _confirm_name != name):
 		_confirm = CONFIRM_TIME
+		_confirm_name = name
 		return
 	_confirm = 0.0
 	action.emit(name)
@@ -117,11 +119,14 @@ func refresh(sim: GameSim, state: Dictionary, people: Array[Dictionary], delta: 
 	_buttons.mute.text = "Narator: BISU" if state.muted else "Narator: bicara"
 	_buttons.comments.text = "Baca komentar: ya" if state.comments else "Baca komentar: tidak"
 	_buttons.gift.text = "Efek gift: visual saja" if sim.gift_enabled else "Efek gift: mati"
-	_buttons.reset.text = "Tekan lagi untuk menghapus sesi ini" if _confirm > 0.0 else "Sesi baru"
-	_status.text = "%s\nGelombang %d, kesulitan %d%%\nTembok %d, prajurit %d, antre %d\nNarator: %s, %d menunggu%s" % [
+	_buttons.quality.text = "Kualitas gambar: %s" % state.quality
+	var asking := _confirm_name if _confirm > 0.0 else ""
+	_buttons.reset.text = "Tekan lagi: kampung mulai dari awal" if asking == "reset" else "Sesi baru"
+	_buttons.erase.text = "Tekan lagi: hapus SEMUA tingkat dan rekor" if asking == "erase" else "Hapus semua progres"
+	_status.text = "%s\nGelombang %d, kesulitan %d%%\nTembok %d, prajurit %d, antre %d\nNarator: %s, %d menunggu%s\nProgres: %s" % [
 		GameSim.PHASE_NAMES[sim.phase], sim.wave_number, sim.difficulty.percent, sim.wall_hp, sim.soldiers.size(),
 		sim.pending.size() + sim.customers.size(), state.voice, state.waiting,
-		"\n\"%s\"" % state.line if state.line != "" else ""]
+		"\n\"%s\"" % state.line if state.line != "" else "", state.saving]
 	var key := str(people)
 	if key == _people_key:
 		return

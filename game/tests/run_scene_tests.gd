@@ -4,6 +4,7 @@ extends SceneTree
 
 const FishTts := preload("res://view/fish_tts.gd")
 const Main := preload("res://view/main.gd")
+const ProgressStore := preload("res://core/progress_store.gd")
 
 var _failures := 0
 
@@ -18,6 +19,7 @@ func _initialize() -> void:
 	await _test_reset_stops_scenario("10k", 3.0)
 	await _test_host_panel()
 	await _test_voice_fallback()
+	await _test_progress_survives_restart()
 	print("%d gagal" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -83,7 +85,7 @@ func _test_host_panel() -> void:
 	_press_host(main, "Sesi baru")
 	_check(main.sim.tick_count > ticks, "sesi baru perlu ditekan dua kali")
 	_advance(main, 0.1)
-	_press_host(main, "Tekan lagi untuk menghapus sesi ini")
+	_press_host(main, "Tekan lagi: kampung mulai dari awal")
 	_check(main.sim.tick_count == 0, "sesi baru")
 	_check(not main.sim.gift_enabled and main.sim.blocked_users.has(target), "pilihan aman host bertahan")
 	main.queue_free()
@@ -112,6 +114,34 @@ func _test_voice_fallback() -> void:
 	_check(not main.voice.fish.usable() and "Fish Audio" in main.voice.status(), "berhenti mencoba dan memberi tahu host")
 	main.queue_free()
 	await process_frame
+
+
+## Menutup dan membuka lagi memulihkan tingkat dan kampung; "Hapus semua progres" menghapusnya.
+func _test_progress_survives_restart() -> void:
+	var path := "user://uji_progres.json"
+	ProgressStore.new(path).erase()
+	var main := Main.new()
+	root.add_child(main)
+	main._use_store(ProgressStore.new(path))
+	main.sim._profile("a", "Akbar").xp = 80
+	main.sim.wave_number = 3
+	main.queue_free()
+	await process_frame
+	main = Main.new()
+	root.add_child(main)
+	main._use_store(ProgressStore.new(path))
+	_check(main.sim.tier_of("a") == 3 and main.sim.wave_number == 3, "dipulihkan setelah dibuka lagi")
+	main.host.show()
+	_press_host(main, "Sesi baru")
+	_press_host(main, "Tekan lagi: kampung mulai dari awal")
+	_check(main.sim.tier_of("a") == 3 and main.sim.wave_number == 1, "sesi baru menyimpan tingkat")
+	_press_host(main, "Hapus semua progres")
+	_check(main.sim.tier_of("a") == 3, "hapus progres perlu ditekan dua kali")
+	_press_host(main, "Tekan lagi: hapus SEMUA tingkat dan rekor")
+	_check(main.sim.tier_of("a") == 1 and not FileAccess.file_exists(path), "progres terhapus")
+	main.queue_free()
+	await process_frame
+	ProgressStore.new(path).erase()
 
 
 func _check(passed: bool, label: String) -> void:

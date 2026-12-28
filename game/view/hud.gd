@@ -6,6 +6,7 @@ extends Control
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
 const Unit := preload("res://core/unit.gd")
+const OrderConfirm := preload("res://view/order_confirm.gd")
 const WorldView := preload("res://view/world_view.gd")
 
 const SAFE_TOP := 175.0
@@ -16,6 +17,9 @@ const CROWD := 36
 const CROWD_NAMES := 14
 const CROWD_NAME_TIME := 4.0
 const BANNER_BOX := Rect2(90, 512, 900, 92)
+const CONFIRM_FONT := 34
+const CONFIRM_ROW := 44.0
+const CONFIRM_GAP := 34.0
 const INK := Color(0.13, 0.11, 0.1)
 const CREAM := Color(1.0, 0.97, 0.88)
 const TIER_COLORS: Array[Color] = [Color.WHITE, Color(0.68, 0.86, 1.0), Color(0.7, 1.0, 0.6)]
@@ -30,6 +34,7 @@ var alpha := 0.0
 var show_fps := false
 ## Tirai saat host menghentikan siaran.
 var curtain := false
+var confirm := OrderConfirm.new()
 
 var _font: Font
 var _numbers: Array[Dictionary] = []
@@ -42,6 +47,7 @@ var _retire_boxes: Array[Dictionary] = []
 var _widths := {}
 var _panel_style: StyleBoxFlat
 var _notice_style: StyleBoxFlat
+var _confirm_style: StyleBoxFlat
 
 
 func setup(game: GameSim, view: WorldView) -> void:
@@ -50,6 +56,7 @@ func setup(game: GameSim, view: WorldView) -> void:
 	_font = ThemeDB.fallback_font
 	_panel_style = _rounded(Color(CREAM, 0.92))
 	_notice_style = _rounded(Color(1.0, 0.83, 0.3, 0.96))
+	_confirm_style = _rounded(Color(0.1, 0.42, 0.27, 0.96))
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -61,7 +68,7 @@ func handle_fx(item: Dictionary) -> void:
 		"throw_hit":
 			_add_number(item, 56, Color(1.0, 0.85, 0.25))
 		"joined":
-			_add_feed("%s pesan bakso" % item.name)
+			confirm.add(item.user_id, item.name)
 		"comment":
 			_add_feed("%s: %s" % [item.name, _shorten(item.text)])
 		"evolve":
@@ -101,6 +108,7 @@ func _shorten(text: String) -> String:
 ## Setelah host memblokir seseorang, namanya tidak boleh tertinggal di kabar terakhir.
 func clear_feed() -> void:
 	_feed.clear()
+	confirm.clear()
 
 
 func _show_banner(text: String) -> void:
@@ -137,7 +145,10 @@ func _add_number(item: Dictionary, font_size: int, color: Color) -> void:
 		_numbers.append({"pos": at, "amount": amount, "size": font_size, "color": color, "age": 0.0, "boss": boss})
 
 
-func refresh(tick_alpha: float, delta: float) -> void:
+## `real_delta` tidak ikut berhenti saat jeda atau dipercepat, karena penonton membaca dalam waktu nyata.
+func refresh(tick_alpha: float, delta: float, real_delta: float) -> void:
+	confirm.advance(real_delta, func(entries: Array) -> bool:
+		return _confirm_rows(entries, {}).size() <= OrderConfirm.MAX_ROWS)
 	alpha = tick_alpha
 	_banner_age += delta
 	for list in [_numbers, _feed]:
@@ -158,6 +169,7 @@ func _draw() -> void:
 	_draw_retire_boxes()
 	_draw_status()
 	_draw_feed()
+	_draw_confirm()
 	if curtain:
 		draw_rect(Rect2(0, 0, 1080, 1920), Color(0.1, 0.22, 0.2))
 		_text_center("Istirahat sebentar", Vector2(540, 900), 90, Color(1.0, 0.9, 0.35), 18)
@@ -214,12 +226,13 @@ func _draw_units() -> void:
 			if not _boss_boxes.values().any(func(box: Rect2) -> bool: return box.intersects(bar)):
 				_bar(bar, float(unit.hp) / unit.max_hp, Color(0.35, 0.85, 0.4))
 	var labels: Array[Dictionary] = []
+	var names_bottom := _confirm_box().position.y if confirm.is_showing() else FEED_TOP
 	for unit in people:
 		if unit.state == Unit.State.RETIRING or (crowded and unit.is_soldier() and not named.has(unit.id)):
 			continue
 		var lift := sin((1.0 - unit.gift_timer / Config.MUTATE_TIME) * PI) * 2.2 if unit.gift_timer > 0.0 else 0.0
 		var at := _screen(unit, 2.35 + lift)
-		if at.y > FEED_TOP + 20.0:
+		if at.y > names_bottom:
 			continue # tertutup panel bawah
 		var width := _text_width(unit.display_name, 30)
 		var shielded := sim.shield_ticks_left(unit) > 0
@@ -418,7 +431,7 @@ func _draw_status() -> void:
 
 func _phase_text() -> String:
 	if sim.phase == GameSim.Phase.NORMAL and sim.waves_enabled:
-		var wait := (Config.FIRST_WAVE_DELAY if sim.wave_number == 1 else Config.WAVE_REST) - sim.phase_time
+		var wait := sim.wave_wait() - sim.phase_time
 		return "Zombie datang %d dtk lagi" % maxi(0, ceili(wait))
 	return GameSim.PHASE_NAMES[sim.phase]
 
@@ -447,6 +460,49 @@ func _draw_feed() -> void:
 	for i in mini(1 if resting else 2, _feed.size()):
 		var color := Color(0.62, 0.25, 0.1, clampf(6.0 - _feed[i].age, 0, 1))
 		_text_center(_feed[i].text, Vector2(540, y + first + i * 38), 32, color, 0)
+
+
+## Membagi nama ke baris. Nomor antrean dihitung ulang setiap kali, karena antrean terus maju.
+## Tanpa nomor (saat menghitung muat tidaknya) dipakai lebar nomor terpanjang.
+func _confirm_rows(entries: Array, numbers: Dictionary) -> Array[String]:
+	var rows: Array[String] = []
+	var used := 0.0
+	for entry: Dictionary in entries:
+		var label := "%s #000" % entry.name
+		if not numbers.is_empty():
+			label = "%s #%d" % [entry.name, numbers[entry.user_id]] if numbers.has(entry.user_id) else str(entry.name)
+		var width := _text_width(label, CONFIRM_FONT)
+		if rows.is_empty() or used + CONFIRM_GAP + width > 960.0:
+			rows.append(label)
+			used = width
+		else:
+			rows[-1] += "   " + label
+			used += CONFIRM_GAP + width
+	return rows
+
+
+func _confirm_box() -> Rect2:
+	var rows := _confirm_rows(confirm.page, {}).size()
+	var height := 60.0 + rows * CONFIRM_ROW
+	return Rect2(30, FEED_TOP - height - 10.0, 1020, height)
+
+
+## Tepat di atas panel kabar, supaya tetap di dalam area aman.
+func _draw_confirm() -> void:
+	if not confirm.is_showing():
+		return
+	var box := _confirm_box()
+	draw_style_box(_confirm_style, box)
+	var title := "Masuk antrean" if sim.is_village_open() else "Pesanan dicatat, dilayani saat warung buka"
+	if confirm.skipped > 0:
+		title += " (+%d penonton lain)" % confirm.skipped
+	_text_center(title, Vector2(540, box.position.y + 40), 30, Color(1.0, 0.9, 0.35), 0)
+	var numbers := sim.queue_numbers()
+	if numbers.is_empty():
+		numbers = {"": 0} # tanpa nomor, bukan lebar perkiraan
+	var rows := _confirm_rows(confirm.page, numbers)
+	for i in rows.size():
+		_text_center(rows[i], Vector2(540, box.position.y + 80 + i * CONFIRM_ROW), CONFIRM_FONT, Color.WHITE, 0)
 
 
 func _screen(unit: Unit, height: float) -> Vector2:

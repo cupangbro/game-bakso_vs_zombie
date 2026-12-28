@@ -25,6 +25,7 @@ const WAVE_LABELS: Array[String] = ["ringan", "ringan", "medium", "berat"]
 const HEAVY_WAVE_GROWTH := 12
 const FIRST_WAVE_DELAY := 20.0
 const WAVE_REST := 10.0
+const RESUME_DELAY := 45.0 # setelah progres dipulihkan, waktu bagi penonton untuk memesan lagi
 const SPAWN_INTERVAL_NORMAL := 1.0
 const SPAWN_INTERVAL_HEAVY := 0.6
 
