@@ -1,18 +1,22 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|perisai|tingkat|10k|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N, --panel, --host
+## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|perisai|tingkat|10k|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N, --panel, --host, --simpan, --kualitas=0|1|2
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
 const HostPanel := preload("res://view/host_panel.gd")
 const Hud := preload("res://view/hud.gd")
 const Narrator := preload("res://core/narrator.gd")
+const ProgressStore := preload("res://core/progress_store.gd")
+const Quality := preload("res://view/quality.gd")
 const Sfx := preload("res://view/sfx.gd")
 const Simulator := preload("res://adapters/simulator.gd")
 const SimulatorPanel := preload("res://view/simulator_panel.gd")
 const Voice := preload("res://view/voice.gd")
 const WorldView := preload("res://view/world_view.gd")
 
+const SAVE_PATH := "user://progres.json"
+const SAVE_INTERVAL := 10.0
 const CROWD_VIEWERS := 10000
 const CROWD_EVENTS_PER_TICK := 100 # 1.000 event per detik
 
@@ -26,6 +30,10 @@ var host: HostPanel
 var narrator := Narrator.new()
 var voice: Voice
 
+var quality := Quality.new()
+var store: ProgressStore # null: progres sesi ini tidak disimpan
+
+var _save_timer := 0.0
 var _accumulator := 0.0
 var _speed := 1
 var _paused := false
@@ -55,6 +63,15 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		voice.fish.load_settings()
 	_new_session()
+	# Skenario uji selalu mulai kosong dan tidak menyentuh progres asli, kecuali diminta.
+	if (not _args.has("scenario") and DisplayServer.get_name() != "headless") or _args.has("simpan"):
+		_use_store(ProgressStore.new(SAVE_PATH))
+	if _args.has("kualitas"):
+		quality.automatic = false
+		quality.level = clampi(int(_args.kualitas), 0, 2) as Quality.Level
+		world.set_quality(quality.level)
+	elif _args.has("seconds"):
+		quality.automatic = false # pengukuran tidak boleh berubah di tengah jalan
 	panel = SimulatorPanel.new()
 	var layer := CanvasLayer.new()
 	layer.layer = 2
@@ -78,6 +95,18 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless" and (not _args.has("seconds") or _args.has("host")):
 		_show_host()
 	_start_scenario()
+
+
+func _use_store(new_store: ProgressStore) -> void:
+	store = new_store
+	var data := store.load_data(int(Time.get_unix_time_from_system()))
+	if not data.is_empty():
+		sim.restore(data)
+
+
+func _exit_tree() -> void:
+	if store != null:
+		store.save_now(sim.snapshot())
 
 
 func _show_host() -> void:
@@ -109,6 +138,7 @@ func _new_session() -> void:
 	world = WorldView.new()
 	add_child(world)
 	world.setup(sim)
+	world.set_quality(quality.level)
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(sim, world)
@@ -210,10 +240,18 @@ func _process(delta: float) -> void:
 	# Tombol "Coba suara" tetap berfungsi saat jeda, tetapi narator tidak memulai kalimat baru.
 	voice.advance(delta, not _paused and not _stopped)
 	sfx.duck(voice.speaking(), delta)
+	if quality.sample(delta):
+		world.set_quality(quality.level)
+	if store != null:
+		_save_timer += delta
+		if _save_timer >= SAVE_INTERVAL:
+			_save_timer = 0.0
+			store.save_later(sim.snapshot())
 	if host.visible:
 		host.refresh(sim, {"stopped": _stopped, "paused": _paused, "muted": narrator.muted,
 			"comments": narrator.read_comments, "voice": voice.status(), "line": voice.last_line,
-			"waiting": narrator.waiting()}, _recent, delta)
+			"waiting": narrator.waiting(), "quality": quality.label(),
+			"saving": store.status if store != null else "mati untuk skenario uji"}, _recent, delta)
 	if _args.has("seconds"):
 		_measure(delta)
 
@@ -369,6 +407,15 @@ func _on_host_action(action: String) -> void:
 			narrator.forget_comments()
 		"gift":
 			sim.gift_enabled = not sim.gift_enabled
+		"quality":
+			quality.next_mode()
+			world.set_quality(quality.level)
+		"erase":
+			_on_action("reset")
+			sim.profiles.clear()
+			sim.best_wave = 0
+			if store != null:
+				store.erase()
 		"reset":
 			_on_action("reset")
 
@@ -421,12 +468,16 @@ func _on_action(action: String) -> void:
 			# Skenario dari baris perintah berhenti di sini, termasuk event yang belum terkirim.
 			_args.erase("scenario")
 			_shield_script.clear()
-			# Pilihan aman host tetap berlaku di sesi berikutnya.
+			# Pilihan aman host, tingkat penonton, dan rekor tetap berlaku di sesi berikutnya.
 			var gift_enabled := sim.gift_enabled
 			var blocked := sim.blocked_users
+			var profiles := sim.profiles
+			var best_wave := sim.best_wave
 			_new_session()
 			sim.gift_enabled = gift_enabled
 			sim.blocked_users = blocked
+			sim.profiles = profiles
+			sim.best_wave = best_wave
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

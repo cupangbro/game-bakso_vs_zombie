@@ -46,7 +46,7 @@ var waves_enabled := true
 var gift_enabled := true
 ## False saat host menghentikan siaran: event baru ditolak dan tidak dihitung.
 var accepting := true
-## Profil dasar per ID pemain selama sesi: {name, xp, bowls, waves}. Tidak hilang saat gugur atau runtuh.
+## Profil dasar per ID pemain selama sesi: {name, xp, bowls, waves, seen}. Tidak hilang saat gugur atau runtuh.
 var profiles := {}
 var blocked_users := {}
 ## Prajurit yang digantikan: ID pemain -> {name, gift_look}. Mengetik "serang" memajukannya lagi.
@@ -71,6 +71,7 @@ var _cooldowns := {}
 ## ID pemain -> tick saat perisai boleh diisi lagi. Tetap berjalan setelah avatar gugur.
 var _shield_ready := {}
 var _wave_fighters := {}
+var _resumed := false
 var _names := {}
 var _served_returning := false
 var _wave_time_budget := 0.0
@@ -252,7 +253,8 @@ func tier_of(user_id: String) -> int:
 
 func _profile(user_id: String, safe_name: String) -> Dictionary:
 	if not profiles.has(user_id):
-		profiles[user_id] = {"name": safe_name, "xp": 0, "bowls": 0, "waves": 0}
+		profiles[user_id] = {"name": safe_name, "xp": 0, "bowls": 0, "waves": 0, "seen": 0}
+	profiles[user_id].seen = int(Time.get_unix_time_from_system())
 	return profiles[user_id]
 
 
@@ -273,6 +275,43 @@ func _set_tier(unit: Unit, tier: int) -> void:
 	unit.tier = tier
 	unit.max_hp = Config.TIERS[tier - 1].hp
 	unit.hp = unit.max_hp - lost
+
+
+# --- Simpan dan pulihkan (GDD §19) -------------------------------------------
+
+## Yang disimpan: progres gratis, keadaan kampung, dan daftar blokir. Tampilan gift, prajurit, dan
+## antrean tidak ikut, jadi penonton memesan lagi setelah permainan dibuka.
+func snapshot() -> Dictionary:
+	var fallen := not is_village_open()
+	return {
+		"profiles": profiles.duplicate(true),
+		"blocked": blocked_users.duplicate(),
+		"village": {
+			"wave_number": 1 if fallen else wave_number,
+			"difficulty": difficulty.percent,
+			"wall_hp": Config.WALL_HP if fallen else wall_hp,
+			"rebirths": rebirths + (1 if fallen else 0),
+			"best_wave": best_wave, "kills": kills,
+			"accepted_likes": like_engine.accepted_likes, "remainder": like_engine.remainder,
+			# Lemparan yang masih melayang dihitung sebagai cadangan supaya neraca tetap cocok.
+			"reserve": like_engine.reserve + like_engine.in_flight, "applied_total": like_engine.applied_total,
+		},
+	}
+
+
+## Dipanggil pada sesi kosong. Gelombang yang terputus dimulai lagi dari awal.
+func restore(data: Dictionary) -> void:
+	profiles = data.profiles.duplicate(true)
+	blocked_users = data.blocked.duplicate()
+	var village: Dictionary = data.village
+	wave_number = maxi(1, village.wave_number)
+	difficulty.percent = clampi(village.difficulty, 100, Config.DIFFICULTY_MAX_PERCENT)
+	wall_hp = clampi(village.wall_hp, 1, Config.WALL_HP)
+	rebirths = village.rebirths
+	best_wave = village.best_wave
+	kills = village.kills
+	like_engine.restore(village)
+	_resumed = wave_number > 1
 
 
 # --- Kontrol host ----------------------------------------------------------
@@ -336,7 +375,7 @@ func tick() -> void:
 				unit.gift_look = true
 	match phase:
 		Phase.NORMAL:
-			if waves_enabled and phase_time >= (Config.FIRST_WAVE_DELAY if wave_number == 1 else Config.WAVE_REST):
+			if waves_enabled and phase_time >= wave_wait():
 				_start_wave()
 		Phase.UNDER_ATTACK, Phase.CRITICAL:
 			_spawn_zombies(dt)
@@ -365,6 +404,13 @@ func tick() -> void:
 		_check_wave_end()
 
 
+## Jeda sebelum gelombang berikutnya.
+func wave_wait() -> float:
+	if _resumed:
+		return Config.RESUME_DELAY
+	return Config.FIRST_WAVE_DELAY if wave_number == 1 else Config.WAVE_REST
+
+
 func is_village_open() -> bool:
 	return phase <= Phase.CRITICAL
 
@@ -386,6 +432,7 @@ func _set_phase(next: Phase) -> void:
 
 
 func _start_wave() -> void:
+	_resumed = false
 	wave_size = Config.WAVES[mini(wave_number, Config.WAVES.size()) - 1]
 	wave_size += maxi(0, wave_number - Config.WAVES.size()) * Config.HEAVY_WAVE_GROWTH
 	@warning_ignore("integer_division")

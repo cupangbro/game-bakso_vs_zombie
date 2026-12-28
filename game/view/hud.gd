@@ -418,7 +418,7 @@ func _draw_status() -> void:
 
 func _phase_text() -> String:
 	if sim.phase == GameSim.Phase.NORMAL and sim.waves_enabled:
-		var wait := (Config.FIRST_WAVE_DELAY if sim.wave_number == 1 else Config.WAVE_REST) - sim.phase_time
+		var wait := sim.wave_wait() - sim.phase_time
 		return "Zombie datang %d dtk lagi" % maxi(0, ceili(wait))
 	return GameSim.PHASE_NAMES[sim.phase]
 

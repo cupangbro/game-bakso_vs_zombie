@@ -1,5 +1,10 @@
 # Changelog
 
+## P2 bagian pertama di simulator — 28 Desember 2026
+- Simpan progres antarsesi: tingkat dan XP penonton, gelombang, HP tembok, rekor, cadangan kakek, dan daftar blokir. Penyimpanan tahan mati mendadak. Tampilan gift tidak disimpan.
+- Tambah kualitas gambar otomatis yang tidak memengaruhi hasil tempur.
+- ID event belum disimpan, jadi deduplikasi setelah aplikasi dibuka lagi menunggu adapter LIVE.
+
 ## P1 di simulator — 28 Desember 2026
 - Tambah tiga tingkat mutasi dari XP gratis: Prajurit Biasa, Prajurit Besi dan Berserker, masing-masing dengan model dan suara senjata sendiri. Gift tetap hanya visual.
 - Tambah kesulitan otomatis untuk gelombang berikutnya. Kesulitan tidak turun saat penonton pergi dan kembali ke awal setelah kampung runtuh.

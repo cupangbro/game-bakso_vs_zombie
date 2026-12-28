@@ -22,12 +22,22 @@ Klik "+10 penonton" dan "100 like", lalu tunggu zombie datang. Tombol "Penonton 
 Panel host terbuka di jendela sendiri. Di OBS, tangkap hanya jendela permainan supaya panel ini tidak tersiar.
 
 - **Stop darurat** menutup layar permainan, membungkam narator, dan menolak semua event sampai dilanjutkan.
-- **Sesi baru** harus ditekan dua kali. Daftar blokir dan pilihan gift tetap berlaku.
+- **Sesi baru** harus ditekan dua kali. Daftar blokir, pilihan gift, dan tingkat penonton tetap berlaku.
 - **Blokir** mengeluarkan penonton dari antrean dan mengganti nama prajuritnya. Prajurit itu tetap bertempur sampai gugur.
 
 Narator memakai Fish Audio bila sudah diatur, dan suara Indonesia bawaan sistem sebagai cadangan. Tanpa keduanya, kalimat hanya tampil di panel host. Suara bawaan keluar lewat audio sistem, jadi OBS harus menangkap audio desktop.
 
 Untuk Fish Audio, isi kunci API dan tautan suara di panel host, tekan **Simpan suara**, lalu **Coba suara**. Kunci disimpan di `narator.cfg` dalam folder data aplikasi (di Mac: `~/Library/Application Support/BaksoMutant/`), bukan di repo. Berkas itu tidak terenkripsi. Kalimat narator, termasuk nama dan komentar yang lolos saringan, dikirim ke Fish Audio. Bawaannya model gratis `s3-pro-free` untuk uji coba; untuk siaran, ganti `model` di berkas itu menjadi `s3-pro` (berbayar). Jika layanan gagal atau lambat, kalimat itu dibacakan suara cadangan.
+
+## Progres dan kualitas gambar
+
+Progres disimpan ke `progres.json` di folder data aplikasi setiap 10 detik dan saat ditutup: tingkat dan XP penonton, gelombang, HP tembok, rekor, cadangan kakek, dan daftar blokir. Setelah dibuka lagi, permainan menunggu 45 detik supaya penonton sempat memesan, lalu gelombang yang terputus dimulai dari awal. Tampilan gift tidak disimpan. Data penonton yang tidak datang selama 90 hari dihapus. Berkas berisi nama dan ID penonton, dan tidak terenkripsi.
+
+- **Sesi baru** memulai kampung dari awal, tetapi tingkat penonton dan rekor tetap.
+- **Hapus semua progres** menghapus semuanya, termasuk berkasnya. Daftar blokir tetap berlaku.
+- Skenario uji (`--scenario`) tidak membaca atau menulis progres, kecuali ditambah `--simpan`.
+
+Kualitas gambar turun otomatis bila FPS di bawah 40 dan naik lagi setelah lancar. Host bisa mengunci tingkatnya di panel. Untuk mengukur satu tingkat, pakai `--kualitas=0`, `1`, atau `2`.
 
 ## Menguji
 
