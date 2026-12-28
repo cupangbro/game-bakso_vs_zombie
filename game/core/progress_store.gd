@@ -19,18 +19,22 @@ func _init(file_path: String) -> void:
 
 ## Mengembalikan data terakhir yang utuh, atau {} bila belum ada.
 func load_data(now: int) -> Dictionary:
+	var broken := false
 	for candidate: String in [path, path + ".bak"]:
 		var data := _read(candidate)
 		if data.is_empty():
+			# Disisihkan untuk diperiksa. Kalau dibiarkan, penyimpanan berikutnya akan menimpa
+			# cadangan yang masih baik dengan berkas rusak ini.
+			if candidate == path and FileAccess.file_exists(path):
+				broken = true
+				DirAccess.rename_absolute(_absolute(path), _absolute(path + ".rusak"))
 			continue
 		for user_id: String in data.profiles.keys():
 			if now - data.profiles[user_id].seen > RETENTION_DAYS * DAY:
 				data.profiles.erase(user_id)
-		status = "dipulihkan, %d penonton" % data.profiles.size()
+		status = "dipulihkan%s, %d penonton" % [" dari cadangan" if candidate != path else "", data.profiles.size()]
 		return data
-	if FileAccess.file_exists(path):
-		# Disisihkan untuk diperiksa, bukan ditimpa.
-		DirAccess.rename_absolute(_absolute(path), _absolute(path + ".rusak"))
+	if broken:
 		status = "berkas lama rusak, mulai dari awal"
 	return {}
 
@@ -69,14 +73,17 @@ func _write(data: Dictionary) -> void:
 	if file == null:
 		status = "gagal menyimpan"
 		return
-	file.store_string(JSON.stringify(data))
+	var text := JSON.stringify(data)
+	file.store_string(text)
 	var error := file.get_error()
 	file.close()
-	if error != OK:
+	# Dibaca ulang sebelum menggantikan yang lama, misalnya bila disk penuh.
+	if error != OK or FileAccess.get_file_as_string(path + ".tmp") != text:
 		status = "gagal menyimpan"
 		return
-	if FileAccess.file_exists(path):
-		DirAccess.rename_absolute(_absolute(path), _absolute(path + ".bak"))
+	if FileAccess.file_exists(path) and DirAccess.rename_absolute(_absolute(path), _absolute(path + ".bak")) != OK:
+		status = "gagal menyimpan"
+		return
 	if DirAccess.rename_absolute(_absolute(path + ".tmp"), _absolute(path)) != OK:
 		status = "gagal menyimpan"
 		return

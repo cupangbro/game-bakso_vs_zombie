@@ -236,7 +236,7 @@ func _process(delta: float) -> void:
 	var view_delta := 0.0 if _paused or _stopped else delta * _speed
 	world.refresh(alpha, view_delta)
 	hud.curtain = _stopped
-	hud.refresh(alpha, view_delta)
+	hud.refresh(alpha, view_delta, delta)
 	# Tombol "Coba suara" tetap berfungsi saat jeda, tetapi narator tidak memulai kalimat baru.
 	voice.advance(delta, not _paused and not _stopped)
 	sfx.duck(voice.speaking(), delta)

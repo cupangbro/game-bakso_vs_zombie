@@ -550,6 +550,20 @@ func _admit_customers(dt: float) -> void:
 	customers.append(unit)
 
 
+## Nomor antrean per penonton, mulai dari 1. Kosong saat prajurit yang kembali ikut mengantre,
+## karena kedua jalur bergantian dan urutannya tidak bisa dipastikan.
+func queue_numbers() -> Dictionary:
+	var result := {}
+	if not returning.is_empty():
+		return result
+	for unit in customers:
+		if unit.slot < 0 and unit.state in [Unit.State.WALKING_IN, Unit.State.QUEUED]:
+			result[unit.user_id] = result.size() + 1
+	for entry in pending:
+		result[entry.user_id] = result.size() + 1
+	return result
+
+
 func queue_position(index: int) -> Vector2:
 	# Antrean berkelok, 6 orang per baris, dari gerobak ke pintu masuk.
 	@warning_ignore("integer_division")

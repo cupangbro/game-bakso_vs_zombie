@@ -8,6 +8,7 @@ const GameSim := preload("res://core/game_sim.gd")
 const LikeEngine := preload("res://core/like_engine.gd")
 const NameFilter := preload("res://core/name_filter.gd")
 const Narrator := preload("res://core/narrator.gd")
+const OrderConfirm := preload("res://view/order_confirm.gd")
 const ProgressStore := preload("res://core/progress_store.gd")
 const Quality := preload("res://view/quality.gd")
 const Simulator := preload("res://adapters/simulator.gd")
@@ -953,6 +954,14 @@ func test_store_survives_damage() -> void:
 	file.store_string("{\"version\":1,\"prof")
 	file.close()
 	equal(store.load_data(0).profiles["a"].xp, 30, "memakai cadangan")
+	# Menyimpan lagi tidak boleh menimpa cadangan yang baik dengan berkas rusak.
+	check(FileAccess.file_exists(path + ".rusak") and not FileAccess.file_exists(path), "berkas rusak langsung disisihkan")
+	store.save_now(sim.snapshot())
+	equal(store._read(path + ".bak").profiles["a"].xp, 30, "cadangan masih utuh setelah menyimpan")
+	equal(store.load_data(0).profiles["a"].xp, 80, "berkas baru terbaca")
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("rusak lagi")
+	file.close()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".bak"))
 	equal(store.load_data(0), {}, "tanpa cadangan mulai kosong")
 	check(FileAccess.file_exists(path + ".rusak"), "berkas rusak disisihkan")
@@ -1004,3 +1013,45 @@ func test_quality_follows_fps() -> void:
 	check(changes < 16, "bolak-balik %d kali dalam 10 menit" % changes)
 	quality.automatic = false
 	equal(_sample(quality, 10, 10), 0, "pilihan host tidak diubah")
+
+
+## Menjalankan konfirmasi dengan batas 9 nama per halaman; hasilnya user_id → detik saat pertama tampil.
+func _show_orders(confirm: OrderConfirm, seconds: float) -> Dictionary:
+	var shown := {}
+	for i in roundi(seconds * 60.0):
+		confirm.advance(1.0 / 60.0, func(entries: Array) -> bool: return entries.size() <= 9)
+		for entry in confirm.page:
+			if not shown.has(entry.user_id):
+				shown[entry.user_id] = i / 60.0
+	return shown
+
+
+func test_every_order_is_confirmed_by_name() -> void:
+	var confirm := OrderConfirm.new()
+	for i in 20:
+		confirm.add("u%d" % i, "Budi")
+	var shown := _show_orders(confirm, 6.5)
+	equal(shown.size(), 20, "semua tampil, termasuk nama yang sama")
+	check(shown.values().max() < 3.0, "paling lama %.2f detik" % shown.values().max())
+	equal(confirm.total_skipped, 0, "tidak ada yang terlewat")
+	check(not confirm.is_showing(), "hilang setelah selesai")
+	# Terlalu banyak sekaligus: jumlah yang tidak sempat tampil harus jujur.
+	for i in 100:
+		confirm.add("v%d" % i, "Sari")
+	shown = _show_orders(confirm, 6.0)
+	equal(shown.size() + confirm.total_skipped, 100, "tampil ditambah terlewat")
+	check(shown.size() >= 27 and shown.values().max() < 3.0, "%d nama tampil" % shown.size())
+
+
+func test_queue_numbers_follow_the_line() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	for i in 8:
+		sim.submit_event(source.chat(source.new_viewer()))
+	equal(sim.queue_numbers()["sim-user-7"], 7, "urutan masuk")
+	run(sim, 8)
+	var numbers := sim.queue_numbers()
+	check(not numbers.has("sim-user-1"), "yang sudah dilayani tidak bernomor")
+	equal(numbers.get("sim-user-8", 0), numbers.size(), "yang terakhir di ujung")
+	sim.returning.append({"user_id": "x", "name": "X", "gift_look": false})
+	equal(sim.queue_numbers(), {}, "tanpa nomor saat dua jalur bergantian")

@@ -3,6 +3,8 @@
 ## P2 bagian pertama di simulator — 28 Desember 2026
 - Simpan progres antarsesi: tingkat dan XP penonton, gelombang, HP tembok, rekor, cadangan kakek, dan daftar blokir. Penyimpanan tahan mati mendadak. Tampilan gift tidak disimpan.
 - Tambah kualitas gambar otomatis yang tidak memengaruhi hasil tempur.
+- Perbaiki cadangan progres: berkas utama yang rusak langsung disisihkan, sehingga tidak menimpa cadangan yang masih baik.
+- Tambah konfirmasi masuk antrean dengan nama, terpisah dari kabar lain, dengan target tampil paling lama 3 detik. Alat ukur A/B ada di `game/tests/queue_confirm_ab.gd`.
 - ID event belum disimpan, jadi deduplikasi setelah aplikasi dibuka lagi menunggu adapter LIVE.
 
 ## P1 di simulator — 28 Desember 2026

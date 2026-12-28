@@ -39,6 +39,16 @@ Progres disimpan ke `progres.json` di folder data aplikasi setiap 10 detik dan s
 
 Kualitas gambar turun otomatis bila FPS di bawah 40 dan naik lagi setelah lancar. Host bisa mengunci tingkatnya di panel. Untuk mengukur satu tingkat, pakai `--kualitas=0`, `1`, atau `2`.
 
+## Konfirmasi antrean
+
+Setiap pesanan `bakso` yang diterima tampil dengan nama di kotak hijau, paling lama 3 detik. Nama dibagi per halaman, sekitar 9 sampai 12 nama. Bila lebih dari kira-kira 27 orang memesan sekaligus, sisanya disebut sebagai jumlah. Nomor antrean disembunyikan saat prajurit yang kembali ikut mengantre, karena urutannya tidak pasti.
+
+Untuk mengukurnya, dan membandingkan dengan build lama, salin berkas ujinya ke build itu lalu jalankan di keduanya:
+
+```bash
+godot --path game --resolution 1080x1920 --script res://tests/queue_confirm_ab.gd -- --label=B
+```
+
 ## Menguji
 
 Jalankan dari folder utama repo.
