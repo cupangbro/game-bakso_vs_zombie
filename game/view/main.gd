@@ -19,6 +19,7 @@ const SAVE_PATH := "user://progres.json"
 const SAVE_INTERVAL := 10.0
 ## Skenario yang mengatur prajurit sendiri memakai aturan lama: bertempur tanpa menunggu tap.
 const AUTO_FIGHT: Array[String] = ["30v30", "likes100k", "gift", "troll", "batas", "perisai", "tingkat"]
+const TAP_EVERY_TICKS := 30 # tap otomatis: tiap penonton 3 detik sekali
 const CROWD_VIEWERS := 10000
 const CROWD_EVENTS_PER_TICK := 100 # 1.000 event per detik
 
@@ -43,6 +44,7 @@ var _stopped := false
 var _recent: Array[Dictionary] = []
 var _auto := false
 var _crowd := false
+var _tapping := false
 var _auto_timer := 0.0
 var _args := {}
 var _elapsed := 0.0
@@ -242,6 +244,8 @@ func _process(delta: float) -> void:
 				_simulate_audience()
 			if _crowd:
 				_simulate_crowd()
+			if _tapping:
+				_simulate_taps()
 			sim.tick()
 			_route_fx()
 	else:
@@ -331,6 +335,21 @@ func _simulate_crowd() -> void:
 			sim.submit_event(source.like(person, randi_range(1, 15)))
 		else:
 			sim.submit_event(source.gift(person, Config.GIFT_CATALOG.keys().pick_random()))
+
+
+## Semua penonton yang punya prajurit tap terus, bergiliran supaya tidak serentak.
+func _simulate_taps() -> void:
+	for unit in sim.soldiers + sim.base:
+		if (sim.tick_count + unit.id * 7) % TAP_EVERY_TICKS == 0:
+			sim.submit_event(source.like({"user_id": unit.user_id, "name": unit.display_name}, 1))
+
+
+func _everyone_taps() -> void:
+	if not sim.tap_combat:
+		_resting_viewers_attack(sim.resting.size())
+		return
+	for unit in sim.soldiers + sim.base:
+		sim.submit_event(source.like({"user_id": unit.user_id, "name": unit.display_name}, 1))
 
 
 func _resting_viewers_attack(count: int) -> void:
@@ -478,7 +497,10 @@ func _on_action(action: String) -> void:
 			for number in range(1, source.viewer_count() + 1):
 				sim.submit_event(source.chat(source.viewer(number)))
 		"attack":
-			_resting_viewers_attack(sim.resting.size() + sim.base.size())
+			_everyone_taps()
+		"taps":
+			_tapping = not _tapping
+			panel.show_taps(_tapping)
 		"tapA", "tapB":
 			sim.submit_event(source.like(source.viewer(1 if action == "tapA" else 2), 1))
 		"chatA", "chatB":
@@ -504,6 +526,8 @@ func _on_action(action: String) -> void:
 		"reset":
 			_auto = false
 			_crowd = false
+			_tapping = false
+			panel.show_taps(false)
 			_paused = false
 			_stopped = false
 			# Skenario dari baris perintah berhenti di sini, termasuk event yang belum terkirim.
@@ -521,6 +545,12 @@ func _on_action(action: String) -> void:
 			sim.blocked_users = blocked
 			sim.profiles = profiles
 			sim.best_wave = best_wave
+
+
+## Klik di layar game meniru tap semua penonton. Panel simulator menahan kliknya sendiri.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and sim.tap_combat:
+		_everyone_taps()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

@@ -164,6 +164,22 @@ func _test_tap_buttons() -> void:
 		main._process(0.1)
 	_check(main.sim._user_units["sim-user-1"].tap_left == left, "jeda host membekukan timer")
 	main._on_host_action("pause")
+	main._on_action("taps")
+	for i in 150:
+		main._process(0.1)
+	_check(main.sim.soldiers.size() == 2 and main.sim.base.is_empty(), "tap otomatis menahan semua prajurit di lapangan")
+	main._on_action("taps")
+	for i in 330:
+		main._process(0.1)
+	_check(main.sim.soldiers.is_empty(), "tap otomatis berhenti dan semua pulang")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(500, 700)
+	root.push_input(click)
+	main._process(0.1)
+	_check(main.sim.base.all(func(unit: RefCounted) -> bool: return unit.attack_ticks() > 0), "klik layar dihitung tap semua penonton")
+	_check(not main.sim.soldiers.is_empty(), "prajurit maju setelah klik")
 	main._on_action("reset")
 	_check(main.sim.base.is_empty() and main.sim.soldiers.is_empty() and main.sim.tap_combat, "sesi baru kosong")
 	main._on_host_action("gift")

@@ -49,6 +49,8 @@ Prajurit yang selesai makan menunggu di markas (GDD §4A). Tap atau `serang` mem
 - Semburan Kuah: 200 damage dibagi ke semua zombie di jalurnya, jeda 8 detik untuk semua pemain, dan paling banyak 25% HP gelombang. Ulti yang belum bisa dipakai disimpan, paling banyak 3 per prajurit. Damage ulti tidak memberi XP.
 - `--otomatis` memakai aturan lama, yaitu prajurit bertempur tanpa tap. Skenario uji tampilan seperti `30v30` dan `troll` juga memakainya.
 
+Meniru tap penonton: nyalakan **Tap otomatis** di panel simulator (semua penonton tap tiap 3 detik), tekan **Semua tap sekali**, atau klik layar game. Klik dihitung sebagai satu tap dari setiap penonton yang punya prajurit.
+
 Langkah playtest dua pemain:
 
 1. Jalankan `godot --path game -- --scenario=serang --panel`. Tunggu Akbar dan Sari berdiri di markas.
