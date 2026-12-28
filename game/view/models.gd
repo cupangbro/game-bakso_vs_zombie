@@ -1,8 +1,8 @@
 extends RefCounted
 ## Model dari bentuk dasar, satu mesh per karakter agar draw call sedikit. Dibuat dengan kode sendiri.
 ## Pak Bakso, gerobak, Duo Kakek, dan Grumblok mengikuti gambar di docs/concepts/.
+## Pelanggan, prajurit, dan zombie mengikuti uraian GDD §18 karena gambarnya belum ada.
 
-const SKIN := Color(0.93, 0.72, 0.53)
 const WOOD := Color(0.55, 0.36, 0.2)
 const TEAL := Color(0.08, 0.45, 0.4)
 const CREAM := Color(0.96, 0.9, 0.76)
@@ -119,49 +119,128 @@ static func _sandals(spread: float, skin: Color) -> Array:
 	return parts
 
 
-static func _person(shirt: Color, trousers: Color, width := 0.27, height := 0.6) -> Array:
-	return [
-		[box(0.14, 0.34, 0.16), trousers, Vector3(-0.12, 0.17, 0)],
-		[box(0.14, 0.34, 0.16), trousers, Vector3(0.12, 0.17, 0)],
-		[tube(width * 0.8, width, height), shirt, Vector3(0, 0.34 + height / 2, 0)],
-		[ball(0.25), SKIN, Vector3(0, 0.54 + height, 0)],
-		[ball(0.045), Color(0.12, 0.1, 0.1), Vector3(-0.09, 0.58 + height, 0.22)],
-		[ball(0.045), Color(0.12, 0.1, 0.1), Vector3(0.09, 0.58 + height, 0.22)],
-	]
-
-
-static func customer(variant: int) -> ArrayMesh:
-	var shirts := [Color(0.62, 0.8, 0.25), Color(0.95, 0.75, 0.3), Color(0.45, 0.7, 0.9), Color(0.9, 0.5, 0.55)]
-	var parts := _person(shirts[variant], Color(0.25, 0.27, 0.32))
-	parts.append([ball(0.26, 0.7), Color(0.15, 0.11, 0.1), Vector3(0, 1.24, -0.04)])
-	return build(parts)
-
-
-static func soldier(golden: bool) -> ArrayMesh:
-	var armor := Color(1.0, 0.8, 0.2) if golden else Color(0.85, 0.35, 0.22)
-	var parts := _person(armor, Color(0.4, 0.27, 0.17), 0.34, 0.62)
-	parts.append([ball(0.3, 0.8), armor.darkened(0.2), Vector3(0, 1.3, -0.03)])
-	parts.append([tube(0.0, 0.08, 0.25), Color(0.98, 0.95, 0.85), Vector3(0, 1.62, 0)])
-	parts.append([box(0.08, 0.08, 0.75), Color(0.85, 0.72, 0.5), Vector3(0.4, 0.8, 0.35)])
-	parts.append([box(0.3, 0.07, 0.07), WOOD, Vector3(0.4, 0.8, 0.08)])
-	return build(parts)
-
-
-static func zombie() -> ArrayMesh:
-	var mint := Color(0.55, 0.85, 0.62)
-	return build([
-		[box(0.13, 0.42, 0.14), Color(0.88, 0.5, 0.18), Vector3(-0.12, 0.21, 0)],
-		[box(0.13, 0.42, 0.14), Color(0.88, 0.5, 0.18), Vector3(0.12, 0.21, 0)],
-		[tube(0.2, 0.26, 0.5), Color(0.95, 0.6, 0.25), Vector3(0, 0.66, 0)],
-		[ball(0.3), mint, Vector3(0, 1.12, 0)],
-		[ball(0.2), mint, Vector3(0, 1.38, 0)],
-		[ball(0.09), Color.WHITE, Vector3(-0.12, 1.2, 0.25)],
-		[ball(0.12), Color.WHITE, Vector3(0.12, 1.2, 0.24)],
-		[ball(0.04), Color(0.1, 0.1, 0.1), Vector3(-0.12, 1.2, 0.33)],
-		[ball(0.04), Color(0.1, 0.1, 0.1), Vector3(0.12, 1.2, 0.35)],
-		[box(0.1, 0.1, 0.55), mint, Vector3(-0.27, 0.82, 0.25)],
-		[box(0.1, 0.1, 0.55), mint, Vector3(0.27, 0.82, 0.25)],
+## Tubuh dasar warga: dipakai pelanggan dan prajurit supaya keduanya tampak orang yang sama.
+static func _villager(shirt: Color, trousers: Color, skin: Color) -> Array:
+	var head := Vector3(0, 1.1, 0.02)
+	var parts := _sandals(0.13, skin)
+	parts.append_array(_face(head, 0.27, skin, Color(0.14, 0.1, 0.08)))
+	parts.append_array([
+		[tube(0.12, 0.1, 0.28), trousers, Vector3(-0.13, 0.27, 0)],
+		[tube(0.12, 0.1, 0.28), trousers, Vector3(0.13, 0.27, 0)],
+		[ball(0.3), shirt, Vector3(0, 0.62, 0), Vector3.ZERO, Vector3(0.95, 1.0, 0.85)],
+		[tube(0.27, 0.29, 0.14), shirt, Vector3(0, 0.44, 0), Vector3.ZERO, Vector3(1, 1, 0.9)],
+		[ball(0.27), skin, head, Vector3.ZERO, Vector3(1.05, 1, 1)],
+		[ball(0.07, 0.4), Color(0.4, 0.14, 0.11), head + Vector3(0, -0.13, 0.225), Vector3.ZERO, Vector3(1.2, 1, 0.5)],
 	])
+	return parts
+
+
+## V04 Pelanggan: empat warga dengan rambut, kulit, dan baju berbeda. Mangkuk hanya saat makan.
+static func customer(variant: int, with_bowl := false) -> ArrayMesh:
+	var shirts := [Color(0.62, 0.78, 0.2), Color(0.96, 0.72, 0.25), Color(0.35, 0.62, 0.88), Color(0.9, 0.42, 0.5)]
+	var skins := [Color(0.88, 0.62, 0.42), Color(0.62, 0.38, 0.24), Color(0.94, 0.72, 0.53), Color(0.76, 0.5, 0.33)]
+	var hair := Color(0.13, 0.09, 0.08)
+	var shirt: Color = shirts[variant]
+	var skin: Color = skins[variant]
+	var head := Vector3(0, 1.1, 0.02)
+	var parts := _villager(shirt, Color(0.24, 0.26, 0.31), skin)
+	for side in [-1.0, 1.0]:
+		var elbow := Vector3(side * 0.32, 0.61, 0.12)
+		var hand := Vector3(side * 0.14, 0.6, 0.36) if with_bowl else Vector3(side * 0.34, 0.42, 0.16)
+		parts.append(limb(Vector3(side * 0.25, 0.78, 0), elbow, 0.1, 0.09, shirt))
+		parts.append(limb(elbow, hand, 0.06, 0.06, skin))
+	if with_bowl:
+		parts.append_array([
+			[tube(0.17, 0.09, 0.12), CREAM, Vector3(0, 0.66, 0.42)],
+			[tube(0.18, 0.18, 0.03), RED, Vector3(0, 0.72, 0.42)],
+			[ball(0.05), Color(0.68, 0.58, 0.5), Vector3(-0.05, 0.75, 0.42)],
+			[ball(0.05), Color(0.68, 0.58, 0.5), Vector3(0.06, 0.75, 0.42)],
+		])
+	match variant:
+		0: # rambut pendek
+			parts.append([ball(0.29, 0.85), hair, head + Vector3(0, 0.08, -0.06)])
+		1: # rambut ikal
+			for i in 7:
+				parts.append([ball(0.13), hair, head + Vector3(cos(i * TAU / 7) * 0.19, 0.2, sin(i * TAU / 7) * 0.17 - 0.05)])
+			parts.append([ball(0.18), hair, head + Vector3(0, 0.24, -0.05)])
+			parts.append([ball(0.24), hair, head + Vector3(0, 0.05, -0.1)])
+		2: # topi caping
+			parts.append([ball(0.28, 0.8), hair, head + Vector3(0, 0.05, -0.05)])
+			parts.append([tube(0.02, 0.46, 0.24), Color(0.87, 0.71, 0.42), head + Vector3(0, 0.3, -0.02)])
+		3: # rambut dicepol
+			parts.append([ball(0.29, 0.9), hair, head + Vector3(0, 0.08, -0.06)])
+			parts.append([ball(0.13), hair, head + Vector3(0, 0.36, -0.12)])
+			parts.append([ring(0.13, 0.04), Color(1.0, 0.8, 0.2), head + Vector3(0, 0.3, -0.1)])
+	return build(parts)
+
+
+## P01 Prajurit biasa: helm bulat, kain pelindung, pedang dan tameng kayu.
+## Versi emas adalah tampilan kosmetik gift; statistiknya sama.
+static func soldier(golden: bool) -> ArrayMesh:
+	var skin := Color(0.88, 0.62, 0.42)
+	var armor := Color(1.0, 0.78, 0.18) if golden else Color(0.82, 0.3, 0.18)
+	var cloth := Color(0.95, 0.9, 0.7) if golden else Color(0.82, 0.66, 0.44)
+	var blade := Color(1.0, 0.95, 0.7) if golden else Color(0.88, 0.74, 0.5)
+	var head := Vector3(0, 1.1, 0.02)
+	var parts := _villager(cloth, Color(0.4, 0.27, 0.17), skin)
+	parts.append_array([
+		[tube(0.29, 0.31, 0.3), armor, Vector3(0, 0.62, 0.01), Vector3.ZERO, Vector3(1, 1, 0.92)],
+		[tube(0.33, 0.33, 0.07), WOOD, Vector3(0, 0.45, 0), Vector3.ZERO, Vector3(1, 1, 0.92)],
+		[ball(0.07), CREAM, Vector3(0, 0.65, 0.29), Vector3.ZERO, Vector3(1, 1, 0.5)],
+		[ball(0.14, 0.7), armor, Vector3(-0.3, 0.82, 0)],
+		[ball(0.14, 0.7), armor, Vector3(0.3, 0.82, 0)],
+		# Helm bulat seperti mangkuk terbalik dengan bakso di puncaknya.
+		[ball(0.31, 0.8), armor, head + Vector3(0, 0.12, -0.04)],
+		[tube(0.31, 0.35, 0.06), armor.darkened(0.25), head + Vector3(0, 0.12, -0.03), Vector3(-8, 0, 0)],
+		[ball(0.1), CREAM, head + Vector3(0, 0.4, -0.05)],
+		# Pedang kayu di tangan kanan, tameng di tangan kiri.
+		limb(Vector3(0.32, 0.78, 0), Vector3(0.42, 0.62, 0.22), 0.09, 0.07, cloth),
+		[ball(0.08), skin, Vector3(0.43, 0.62, 0.26)],
+		limb(Vector3(0.43, 0.6, 0.2), Vector3(0.46, 0.95, 0.86), 0.055, 0.04, blade),
+		[box(0.26, 0.06, 0.08), WOOD, Vector3(0.435, 0.68, 0.34), Vector3(-60, 0, 0)],
+		limb(Vector3(-0.32, 0.78, 0), Vector3(-0.42, 0.62, 0.2), 0.09, 0.07, cloth),
+		[tube(0.24, 0.24, 0.06), WOOD, Vector3(-0.42, 0.62, 0.28), Vector3(90, 0, 0)],
+		[ring(0.26, 0.05), armor, Vector3(-0.42, 0.62, 0.3), Vector3(90, 0, 0)],
+		[ball(0.07), armor, Vector3(-0.42, 0.62, 0.33)],
+	])
+	return build(parts)
+
+
+## Z01 Cungkring: kepala bentuk pir hijau mint, baju kodok garis jingga, kaki kecil panjang.
+static func zombie() -> ArrayMesh:
+	var mint := Color(0.5, 0.84, 0.6)
+	var orange := Color(0.95, 0.52, 0.14)
+	var stripes := func(at: Vector3) -> Color:
+		return CREAM if posmod(roundi(atan2(at.x, at.z) / TAU * 16.0), 2) == 0 else orange
+	var overalls := tube(0.2, 0.25, 0.42)
+	overalls.radial_segments = 16
+	var head := Vector3(0, 1.2, 0.04)
+	var parts := [
+		limb(Vector3(-0.1, 0.5, 0), Vector3(-0.13, 0.06, 0), 0.06, 0.05, mint),
+		limb(Vector3(0.1, 0.5, 0), Vector3(0.13, 0.06, 0), 0.06, 0.05, mint),
+		[ball(0.11, 0.6), Color(0.36, 0.28, 0.34), Vector3(-0.13, 0.05, 0.05), Vector3.ZERO, Vector3(1, 1, 1.5)],
+		[ball(0.11, 0.6), Color(0.36, 0.28, 0.34), Vector3(0.13, 0.05, 0.05), Vector3.ZERO, Vector3(1, 1, 1.5)],
+		[overalls, stripes, Vector3(0, 0.66, 0)],
+		[box(0.06, 0.24, 0.03), orange, Vector3(-0.11, 0.9, 0.17), Vector3(-12, 0, 0)],
+		[box(0.06, 0.24, 0.03), orange, Vector3(0.11, 0.9, 0.17), Vector3(-12, 0, 0)],
+		[ball(0.19), mint, Vector3(0, 0.86, 0)],
+		# Kepala pir: bawah lebar, atas kecil dengan sehelai daun.
+		[ball(0.31), mint, head, Vector3.ZERO, Vector3(1.05, 0.95, 1)],
+		[ball(0.2), mint, head + Vector3(0, 0.26, -0.02), Vector3.ZERO, Vector3(1, 1.1, 1)],
+		limb(head + Vector3(0, 0.42, -0.02), head + Vector3(0.03, 0.56, -0.02), 0.03, 0.02, WOOD),
+		[ball(0.1), Color(0.42, 0.62, 0.2), head + Vector3(0.12, 0.54, -0.02), Vector3(0, 0, 28), Vector3(1.2, 0.35, 0.7)],
+		[ball(0.1), Color.WHITE, head + Vector3(-0.13, 0.08, 0.25)],
+		[ball(0.135), Color.WHITE, head + Vector3(0.12, 0.1, 0.24)],
+		[ball(0.045), BLACK, head + Vector3(-0.11, 0.07, 0.34)],
+		[ball(0.045), BLACK, head + Vector3(0.14, 0.08, 0.365)],
+		[ball(0.11, 0.6), Color(0.25, 0.2, 0.28), head + Vector3(0, -0.13, 0.27), Vector3.ZERO, Vector3(1.2, 1, 0.5)],
+		[box(0.06, 0.07, 0.03), CREAM, head + Vector3(0.05, -0.1, 0.325)],
+	]
+	for side in [-1.0, 1.0]:
+		parts.append(limb(Vector3(side * 0.2, 0.84, 0), Vector3(side * 0.27, 0.8, 0.5), 0.055, 0.05, mint))
+		parts.append([ball(0.08), mint, Vector3(side * 0.27, 0.78, 0.54)])
+		parts.append([ball(0.09), mint.darkened(0.12), head + Vector3(side * 0.32, 0, -0.02)])
+	return build(parts)
 
 
 ## Giant Troll Grumblok: batu ungu, lumut di bahu, hidung bulat, alis batu, lengan besar.
