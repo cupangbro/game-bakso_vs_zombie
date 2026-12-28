@@ -8,7 +8,7 @@ const Unit := preload("res://core/unit.gd")
 
 const GRANDPA_POSITIONS: Array[Vector3] = [Vector3(-2.6, 1.2, 0.15), Vector3(2.6, 1.2, 0.15)]
 const WALL_PIECES := 9
-const VENDOR_SPOT := Vector3(-1.75, 0, 3.0)
+const VENDOR_SPOT := Vector3(-2.35, 0, 3.0)
 const BUNKER := Vector3(5.2, 0, 11.5)
 
 var sim: GameSim
@@ -132,7 +132,6 @@ func _build_scene() -> void:
 	_vendor.scale = Vector3.ONE * 1.3
 	for i in 2:
 		_grandpas.append(_add(Models.grandpa(i == 0), GRANDPA_POSITIONS[i]))
-		_grandpas[i].rotation.y = PI
 		_grandpas[i].scale = Vector3.ONE * 1.25
 
 
@@ -369,6 +368,9 @@ func _update_village(delta: float) -> void:
 			_grandpas[i].position.y = GRANDPA_POSITIONS[i].y * _wall_nodes[2 if i == 0 else 6].scale.y
 		_grandpa_swing[i] = maxf(0.0, _grandpa_swing[i] - delta * 3.0)
 		_grandpas[i].rotation.x = sin(_grandpa_swing[i] * PI) * 0.5
+		# Saat santai mereka saling menoleh sehingga wajahnya terlihat; saat melempar menghadap zombie.
+		var facing := PI if _grandpa_swing[i] > 0.0 else (0.45 if i == 0 else -0.45)
+		_grandpas[i].rotation.y = lerp_angle(_grandpas[i].rotation.y, facing, minf(1.0, delta * 14.0))
 		if sim.grandpas_resting():
 			_grandpas[i].position.y += absf(sin(_clock * 5 + i)) * 0.35
 
