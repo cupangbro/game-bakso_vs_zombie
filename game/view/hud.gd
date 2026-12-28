@@ -93,6 +93,9 @@ func _show_banner(text: String) -> void:
 
 
 func _add_feed(text: String) -> void:
+	# Pesan yang sama tidak diulang selama masih tampil, misalnya "Antrean penuh" saat ramai.
+	if _feed.any(func(entry: Dictionary) -> bool: return entry.text == text):
+		return
 	_feed.push_front({"text": text, "age": 0.0})
 	if _feed.size() > 3:
 		_feed.pop_back()

@@ -8,6 +8,8 @@
 - Tambah suara tempur dan pengecilan efek suara saat narator bicara. Rumah dan pohon kampung diperbarui, dan angka damage tidak lagi tertutup panel atas atau menimpa nama troll.
 - Perbaiki saringan nama: angka pengganti huruf dan huruf berulang kini dikenali.
 - Tambah [riset sambungan TikTok LIVE](docs/research/tiktok-live.md). Belum ada akun atau konektor yang disambungkan.
+- Tambah skenario `10k` untuk melihat 10.000 penonton tiruan.
+- Perbaiki gelombang yang macet: zombie yang menggigit di luar batas kejar kini bisa diserang prajurit dan Duo Kakek.
 - Angka P1 masih usulan dan menunggu playtest Rian.
 
 ## Karakter mengikuti konsep A — 28 Desember 2026

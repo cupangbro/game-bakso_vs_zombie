@@ -761,3 +761,19 @@ func test_narrator_mute_and_forget() -> void:
 	narrator.read_comments = false
 	narrator.comment("c", "Budi", "halo")
 	equal(narrator.waiting(), 0, "komentar dimatikan")
+
+
+## Kerumunan mendorong prajurit ke depan batas kejar; zombie yang menggigit di sana dulu kebal.
+func test_biting_zombie_can_always_be_hit() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	sim.add_test_soldier("a", "Akbar", Vector2(0, Config.CHASE_LIMIT_Y + 0.6))
+	var zombie := sim.add_zombie(Vector2(0, Config.CHASE_LIMIT_Y - 0.5))
+	run(sim, 1)
+	check(zombie.hp < zombie.max_hp, "zombie yang menggigit harus bisa dipukul")
+	for case in [[60, 2], [60, 3], [100, 2], [100, 3]]:
+		sim = GameSim.new(case[1])
+		join(sim, Simulator.new(), case[0])
+		while sim.wave_number == 1 and sim.time < 90.0:
+			sim.tick()
+		check(sim.wave_number > 1, "gelombang 1 macet dengan %d penonton" % case[0])

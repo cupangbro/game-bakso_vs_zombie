@@ -1,6 +1,6 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|perisai|tingkat|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N, --panel, --host
+## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|perisai|tingkat|10k|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N, --panel, --host
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
@@ -12,6 +12,9 @@ const Simulator := preload("res://adapters/simulator.gd")
 const SimulatorPanel := preload("res://view/simulator_panel.gd")
 const Voice := preload("res://view/voice.gd")
 const WorldView := preload("res://view/world_view.gd")
+
+const CROWD_VIEWERS := 10000
+const CROWD_EVENTS_PER_TICK := 100 # 1.000 event per detik
 
 var sim: GameSim
 var source: Simulator
@@ -29,6 +32,7 @@ var _paused := false
 var _stopped := false
 var _recent: Array[Dictionary] = []
 var _auto := false
+var _crowd := false
 var _auto_timer := 0.0
 var _args := {}
 var _elapsed := 0.0
@@ -158,6 +162,9 @@ func _start_scenario() -> void:
 				{"at": 6.0, "event": source.like(source.viewer(1), 1)},
 				{"at": 12.0, "event": source.like(source.viewer(1), 50)},
 			]
+		"10k":
+			_crowd = true
+			hud.show_fps = true
 		"demo", "runtuh":
 			_auto = _args.scenario == "demo"
 			for i in 12:
@@ -189,6 +196,8 @@ func _process(delta: float) -> void:
 			_scripted_events()
 			if _auto:
 				_simulate_audience()
+			if _crowd:
+				_simulate_crowd()
 			sim.tick()
 			_route_fx()
 	else:
@@ -243,6 +252,21 @@ func _simulate_audience() -> void:
 		sim.submit_event(source.chat(source.new_viewer()))
 	else:
 		sim.submit_event(source.chat(source.viewer(randi_range(1, 25))))
+
+
+## 10.000 identitas yang ramai sekaligus: pesan, komentar, like, dan sesekali gift.
+func _simulate_crowd() -> void:
+	for i in CROWD_EVENTS_PER_TICK:
+		var person := source.viewer(randi_range(1, CROWD_VIEWERS))
+		var roll := randf()
+		if roll < 0.3:
+			sim.submit_event(source.chat(person))
+		elif roll < 0.45:
+			sim.submit_event(source.chat(person, Simulator.COMMENTS.pick_random()))
+		elif roll < 0.999:
+			sim.submit_event(source.like(person, randi_range(1, 15)))
+		else:
+			sim.submit_event(source.gift(person))
 
 
 func _route_fx() -> void:
@@ -365,6 +389,8 @@ func _on_action(action: String) -> void:
 				sim.submit_event(source.chat(source.viewer(number)))
 		"auto":
 			_auto = not _auto
+		"crowd":
+			_crowd = not _crowd
 		"wave":
 			sim.start_wave_now()
 		"heavy":
@@ -379,6 +405,7 @@ func _on_action(action: String) -> void:
 			_speed = 4 if _speed == 1 else 1
 		"reset":
 			_auto = false
+			_crowd = false
 			_paused = false
 			_stopped = false
 			# Skenario dari baris perintah berhenti di sini, termasuk event yang belum terkirim.

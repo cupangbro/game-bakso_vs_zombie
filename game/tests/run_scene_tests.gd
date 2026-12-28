@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_reset_stops_scenario("30v30", 1.0)
 	await _test_reset_stops_scenario("demo", 3.0)
 	await _test_reset_stops_scenario("likes100k", 3.0)
+	await _test_reset_stops_scenario("10k", 3.0)
 	await _test_host_panel()
 	await _test_voice_fallback()
 	print("%d gagal" % _failures)

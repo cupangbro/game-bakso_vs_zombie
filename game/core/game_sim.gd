@@ -584,11 +584,17 @@ func _fight(unit: Unit, dt: float) -> void:
 			_emit("hit", {"unit": unit, "target": target, "pos": target.pos, "amount": dealt})
 
 
+## Batas kejar menahan prajurit agar tidak lari ke gerbang zombie. Zombie yang sudah menggigit
+## tetap boleh diserang walau berdiri sedikit di luar batas itu.
+func _in_reach(zombie: Unit) -> bool:
+	return zombie.hp > 0 and (zombie.pos.y >= Config.CHASE_LIMIT_Y or zombie.target != null)
+
+
 func _pick_target(unit: Unit) -> Unit:
 	var best: Unit = null
 	var best_score := INF
 	for zombie in zombies:
-		if zombie.hp <= 0 or zombie.pos.y < Config.CHASE_LIMIT_Y:
+		if not _in_reach(zombie):
 			continue
 		var score := unit.pos.distance_to(zombie.pos) + zombie.attackers * (0.5 if zombie.is_troll else 2.5)
 		if score < best_score:
@@ -738,7 +744,7 @@ func _update_throws() -> void:
 func _front_zombie() -> Unit:
 	var best: Unit = null
 	for zombie in zombies:
-		if zombie.hp > 0 and zombie.pos.y >= Config.CHASE_LIMIT_Y and (best == null or zombie.pos.y > best.pos.y):
+		if _in_reach(zombie) and (best == null or zombie.pos.y > best.pos.y):
 			best = zombie
 	return best
 
