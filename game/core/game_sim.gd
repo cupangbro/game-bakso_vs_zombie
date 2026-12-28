@@ -43,7 +43,11 @@ var fx: Array[Dictionary] = []
 ## Hanya untuk uji performa: gelombang tidak berjalan.
 var waves_enabled := true
 ## Kontrol host. GIFT_VISUAL_ONLY saat true, GIFT_OFF saat false.
-var gift_enabled := true
+var gift_enabled := true:
+	set(value):
+		gift_enabled = value
+		if not value:
+			gift_combat = false
 ## False saat host menghentikan siaran: event baru ditolak dan tidak dihitung.
 var accepting := true
 ## Profil dasar per ID pemain selama sesi: {name, xp, bowls, waves, seen}. Tidak hilang saat gugur atau runtuh.
@@ -54,6 +58,23 @@ var resting := {}
 ## Sudah mengetik "serang", menunggu tempat di lapangan.
 var returning: Array[Dictionary] = []
 
+## Aturan GDD §4A: prajurit hanya maju selama jendela serangnya aktif. False: bertempur sendiri.
+var tap_combat := false
+## Gift memberi jendela serang dan ulti. Default produksi tetap GIFT_VISUAL_ONLY.
+## Mematikannya langsung menghentikan efek yang sudah berjalan, sesuai mode yang dilihat host.
+var gift_combat := false:
+	set(value):
+		if gift_combat and not value:
+			_clear_gift_powers()
+		gift_combat = value
+## Prajurit yang menunggu di markas, dengan HP dan tingkat yang sama.
+var base: Array[Unit] = []
+## Sumbangan damage per pemain pada gelombang ini: {name, melee, ulti}.
+var contribution := {}
+## Sisa anggaran semua ulti pada gelombang ini.
+var ulti_left := 0
+
+var _ulti_ready_tick := 0
 var _next_id := 1
 var _spawn_timer := 0.0
 var _entry_timer := 0.0
@@ -85,7 +106,8 @@ func _init(random_seed := 1) -> void:
 
 # --- Masukan ---------------------------------------------------------------
 
-## Event: {id, type: "chat"|"like"|"gift", user_id, name, text, count}
+## Event: {id, type: "chat"|"like"|"gift", user_id, name, text, count, gift, combo}
+## `gift` adalah nama di Config.GIFT_CATALOG; `combo` sama untuk semua event dalam satu combo.
 ## Mengembalikan status: accepted, duplicate, invalid, ignored, active, cooldown, full,
 ## no_soldier ("serang" tanpa prajurit), closed (siaran dihentikan host), blocked (penonton diblokir host).
 func submit_event(event: Dictionary) -> String:
@@ -110,9 +132,11 @@ func submit_event(event: Dictionary) -> String:
 			like_engine.add_likes(raw_count)
 			_emit("like", {"count": raw_count})
 			_charge_shield(user_id, raw_count)
+			if tap_combat:
+				_activate(user_id, Config.TAP_TICKS)
 			return "accepted"
 		"gift":
-			return _on_gift(user_id, _safe_name(event, user_id)) if gift_enabled else "ignored"
+			return _on_gift(user_id, _safe_name(event, user_id), event) if gift_enabled else "ignored"
 	var safe_name := _safe_name(event, user_id)
 	var text := str(event.get("text", ""))
 	var words := text.strip_edges().to_lower().rstrip("!. ").split(" ", false)
@@ -154,6 +178,8 @@ func _remember_event(event_id: String) -> void:
 ## "serang" memajukan lagi prajurit yang sedang istirahat, tanpa antre dan makan dari awal.
 func _on_attack(user_id: String, safe_name: String, only_command: bool) -> String:
 	var unit := _user_units.get(user_id) as Unit
+	if tap_combat and _activate(user_id, Config.TAP_TICKS):
+		return "accepted"
 	if unit != null and unit.state == Unit.State.RETIRING and not unit.wants_back:
 		unit.wants_back = true
 		_emit("notice", {"text": "%s siap maju lagi!" % safe_name})
@@ -166,6 +192,44 @@ func _on_attack(user_id: String, safe_name: String, only_command: bool) -> Strin
 		_emit("notice", {"text": "%s, tulis \"bakso\" dulu untuk ikut" % safe_name})
 		return "no_soldier"
 	return "ignored" # kalimat seperti "serang trollnya!" dari yang belum ikut adalah komentar
+
+
+## Memulai atau menyegarkan jendela serang. False bila pemain belum punya prajurit.
+func _activate(user_id: String, ticks: int, from_gift := false) -> bool:
+	var unit := _user_units.get(user_id) as Unit
+	if unit == null or not unit.is_soldier():
+		return false
+	var idle := unit.attack_ticks() == 0
+	if from_gift:
+		unit.gift_left = maxi(unit.gift_left, ticks)
+	else:
+		unit.tap_left = ticks
+	if unit.state == Unit.State.IN_BASE and not _is_returning(user_id):
+		returning.append({"user_id": user_id, "name": unit.display_name, "gift_look": unit.gift_look, "unit": unit})
+	elif unit.state == Unit.State.RETIRING and not unit.rotated and (not unit.past_gate or _field_room() > 0):
+		# Berbalik di tempat. Kalau lapangan penuh, ia sampai di markas dulu lalu ikut giliran.
+		unit.state = Unit.State.DEPLOYING if unit.past_gate else Unit.State.FIGHTING
+		unit.past_gate = false
+		unit.base_slot = -1
+	if idle:
+		_emit("attack", {"unit": unit, "name": unit.display_name, "seconds": roundi(ticks * Config.TICK), "gift": from_gift})
+	return true
+
+
+## Waktu dan ulti dari gift hilang, termasuk yang sedang diisi. Waktu dari tap tetap.
+func _clear_gift_powers() -> void:
+	for unit in soldiers + base:
+		unit.gift_left = 0
+		unit.ulti_pending = 0
+		unit.ulti_timer = 0
+	returning = returning.filter(func(entry: Dictionary) -> bool:
+		return not entry.has("unit") or (entry.unit as Unit).attack_ticks() > 0)
+
+
+## Prajurit dan zombie saling merujuk sebagai sasaran; dilepas supaya memorinya bebas.
+func dispose() -> void:
+	for unit in soldiers + zombies + base + customers:
+		unit.target = null
 
 
 func _is_returning(user_id: String) -> bool:
@@ -184,6 +248,8 @@ func _join(user_id: String, safe_name: String, gift_look: bool) -> String:
 	if resting.has(user_id):
 		return _return_to_fight(user_id, gift_look)
 	if _user_units.has(user_id) or _pending_users.has(user_id) or _is_returning(user_id):
+		if tap_combat and _user_units.has(user_id) and (_user_units[user_id] as Unit).state == Unit.State.IN_BASE:
+			_emit("notice", {"text": "%s, tap atau ketik \"serang\" untuk maju" % safe_name})
 		return "active"
 	if _cooldowns.get(user_id, 0.0) > time:
 		_emit("notice", {"text": "%s bisa pesan lagi dalam %d dtk" % [safe_name, ceili(_cooldowns[user_id] - time)]})
@@ -198,10 +264,22 @@ func _join(user_id: String, safe_name: String, gift_look: bool) -> String:
 	return "accepted"
 
 
-## P0 memakai GIFT_VISUAL_ONLY: mutasi kosmetik dan ucapan, tanpa perubahan statistik.
+## GIFT_VISUAL_ONLY: mutasi kosmetik dan ucapan, tanpa perubahan statistik. Hanya `gift_combat`
+## di simulator yang menambah jendela serang dan ulti; pengirim tanpa prajurit tetap visual saja.
 ## Ucapan terima kasih selalu tampil. Nilai kembali adalah status masuk antrean, jadi
 ## pengirim baru bisa mendapat "full" atau "cooldown".
-func _on_gift(user_id: String, safe_name: String) -> String:
+func _on_gift(user_id: String, safe_name: String, event: Dictionary) -> String:
+	var combo := str(event.get("combo", ""))
+	if combo != "":
+		var key := "combo:%s:%s" % [user_id, combo]
+		if _seen_events.has(key):
+			return "duplicate"
+		_remember_event(key)
+	var category: int = Config.GIFT_CATALOG.get(str(event.get("gift", "")), -1)
+	if tap_combat and gift_combat and category >= 0 and _activate(user_id, Config.GIFT_TICKS[category], true):
+		if category >= Config.Gift.DONUT:
+			var sender := _user_units[user_id] as Unit
+			sender.ulti_pending = mini(sender.ulti_pending + 1, Config.ULTI_MAX_PENDING)
 	_emit("gift", {"name": safe_name, "user_id": user_id})
 	if _user_units.has(user_id):
 		var unit := _user_units[user_id] as Unit
@@ -329,6 +407,11 @@ func block_user(user_id: String) -> void:
 	_pending_users.erase(user_id)
 	resting.erase(user_id)
 	returning = returning.filter(func(entry: Dictionary) -> bool: return entry.user_id != user_id)
+	for unit in base:
+		if unit.user_id == user_id:
+			_leave_base(unit)
+			_user_units.erase(user_id)
+			break
 
 
 func unblock_user(user_id: String) -> void:
@@ -365,7 +448,7 @@ func tick() -> void:
 	time += dt
 	tick_count += 1
 	phase_time += dt
-	for unit in customers + soldiers + zombies:
+	for unit in customers + soldiers + zombies + base:
 		unit.prev_pos = unit.pos
 		unit.evolve_timer = maxf(0.0, unit.evolve_timer - dt)
 		if unit.gift_timer > 0.0:
@@ -446,6 +529,9 @@ func _start_wave() -> void:
 	var total_hp := wave_size * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP
 	like_engine.start_wave(total_hp)
 	_wave_fighters.clear()
+	contribution.clear()
+	@warning_ignore("integer_division")
+	ulti_left = total_hp * Config.ULTI_WAVE_PERCENT / 100
 	_wave_wall_loss = 0
 	_wave_time_budget = Difficulty.time_budget(wave_size, _spawn_interval(), total_hp)
 	_wave_started = time
@@ -554,7 +640,7 @@ func _admit_customers(dt: float) -> void:
 ## karena kedua jalur bergantian dan urutannya tidak bisa dipastikan.
 func queue_numbers() -> Dictionary:
 	var result := {}
-	if not returning.is_empty():
+	if not returning.is_empty() and not tap_combat:
 		return result
 	for unit in customers:
 		if unit.slot < 0 and unit.state in [Unit.State.WALKING_IN, Unit.State.QUEUED]:
@@ -580,6 +666,9 @@ func table_position(slot: int) -> Vector2:
 
 ## Saat lapangan penuh dan ada yang menunggu, prajurit yang paling lama bertempur pulang dulu.
 func _rotate_soldiers() -> void:
+	if tap_combat:
+		_rotate_tappers()
+		return
 	var waiting := returning.size()
 	var eating := 0
 	for unit in customers:
@@ -614,6 +703,125 @@ func _rotate_soldiers() -> void:
 	_emit("retire", {"unit": oldest, "user_id": oldest.user_id, "name": oldest.display_name})
 
 
+## Orang yang sedang bermutasi atau sudah masuk gerbang tidak memakai tempat di lapangan.
+func _field_room() -> int:
+	var room := Config.MAX_SOLDIERS
+	for unit in soldiers:
+		if unit.state != Unit.State.MUTATING and not (unit.state == Unit.State.RETIRING and unit.past_gate):
+			room -= 1
+	return room
+
+
+## Pada aturan tap, yang bergiliran hanya prajurit; pelanggan makan lalu menunggu di markas.
+func _rotate_tappers() -> void:
+	if returning.is_empty():
+		return
+	if _field_room() > 0:
+		var unit: Unit = returning.pop_front().unit
+		if unit.base_slot < 0:
+			unit.pos = _gate(unit) + Vector2(0.0, 1.0)
+			unit.prev_pos = unit.pos
+		_leave_base(unit)
+		unit.state = Unit.State.DEPLOYING
+		soldiers.append(unit)
+		return
+	var retiring := 0
+	var oldest: Unit = null
+	for unit in soldiers:
+		if unit.rotated:
+			retiring += 1
+		elif unit.state == Unit.State.FIGHTING and unit.gift_timer <= 0.0 and unit.evolve_timer <= 0.0 \
+				and unit.ulti_timer == 0 and shield_ticks_left(unit) == 0 \
+				and time - unit.fighting_since >= Config.MIN_DUTY_TIME \
+				and (oldest == null or unit.fighting_since < oldest.fighting_since):
+			oldest = unit
+	if oldest == null or retiring >= mini(returning.size(), Config.MAX_RETIRING):
+		return
+	# Sisa waktu gift tidak hangus; ia ikut giliran lagi setelah sampai di markas.
+	oldest.tap_left = 0
+	oldest.rotated = true
+	_send_home(oldest)
+	_emit("retire", {"unit": oldest, "user_id": oldest.user_id, "name": oldest.display_name})
+
+
+func _send_home(unit: Unit) -> void:
+	_release_target(unit)
+	unit.past_gate = unit.pos.y > Config.GATE.y - 0.8
+	unit.state = Unit.State.RETIRING
+	unit.shield_likes = 0
+	unit.base_slot = _free_base_slot()
+
+
+func _free_base_slot() -> int:
+	var used := {}
+	for unit in base + soldiers:
+		used[unit.base_slot] = true
+	for slot in Config.MAX_BASE_VISIBLE:
+		if not used.has(slot):
+			return slot
+	return -1
+
+
+## Jalur lewat gerbang dan samping gerobak berbeda per prajurit, supaya rombongan tidak menumpuk.
+func _gate(unit: Unit) -> Vector2:
+	if not tap_combat:
+		return Config.GATE + Vector2(0.0, -0.8)
+	return Config.GATE + Vector2((unit.id % 7 - 3) * 0.6, -0.8)
+
+
+func _march_speed(unit: Unit) -> float:
+	return Config.RETIRE_SPEED * (0.8 + (unit.id * 7 % 10) * 0.04)
+
+
+## Satu baris di balik tembok, di kiri dan kanan supaya jalan ke gerbang tetap terbuka.
+func base_position(slot: int) -> Vector2:
+	var side := -1.0 if slot % 2 == 0 else 1.0
+	@warning_ignore("integer_division")
+	var column := slot / 2
+	return Vector2(side * (1.9 + column * 0.95), 1.2)
+
+
+func visible_base() -> Array[Unit]:
+	return base.filter(func(unit: Unit) -> bool: return unit.base_slot >= 0)
+
+
+func _enter_base(unit: Unit) -> void:
+	soldiers.erase(unit)
+	if blocked_users.has(unit.user_id):
+		_user_units.erase(unit.user_id)
+		return
+	unit.state = Unit.State.IN_BASE
+	unit.past_gate = false
+	unit.rotated = false
+	unit.fighting_since = 0.0
+	base.append(unit)
+	if unit.attack_ticks() > 0:
+		returning.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look, "unit": unit})
+	if base.size() > Config.MAX_BASE:
+		# Yang paling lama diam memberi tempat; penontonnya bisa memesan lagi.
+		for idle in base:
+			if idle.attack_ticks() == 0:
+				_leave_base(idle)
+				_user_units.erase(idle.user_id)
+				break
+
+
+func _leave_base(unit: Unit) -> void:
+	base.erase(unit)
+	unit.base_slot = -1
+
+
+## Jendela serang hanya berkurang saat di lapangan, jadi waktu menunggu giliran tidak hangus.
+func _update_window(unit: Unit) -> void:
+	if unit.state != Unit.State.DEPLOYING and unit.state != Unit.State.FIGHTING:
+		return
+	unit.tap_left = maxi(0, unit.tap_left - 1)
+	unit.gift_left = maxi(0, unit.gift_left - 1)
+	if unit.attack_ticks() == 0 and unit.ulti_timer == 0:
+		_send_home(unit)
+		_emit("retreat", {"unit": unit, "name": unit.display_name})
+
+
 func _deploy_returning(entry: Dictionary) -> void:
 	var side := 1.0 if _next_id % 2 == 0 else -1.0
 	var unit := _new_unit(Vector2(Config.HOME.x * side, Config.HOME.y), Config.SOLDIER_HP)
@@ -627,15 +835,32 @@ func _deploy_returning(entry: Dictionary) -> void:
 	_emit("returned", {"name": unit.display_name})
 
 
+## Titik di samping gerobak, supaya tidak berjalan menembusnya.
+func _cart_detour(unit: Unit) -> Vector2:
+	var side := 2.6 if not tap_combat else 2.3 + (unit.id % 4) * 0.4
+	return Vector2(-side if unit.pos.x < 0.0 else side, Config.CART.y - 1.6)
+
+
 func _walk_home(unit: Unit, dt: float) -> bool:
 	if not unit.past_gate:
-		unit.past_gate = _move(unit, Config.GATE + Vector2(0.0, -0.8), Config.RETIRE_SPEED, dt)
+		unit.past_gate = _move(unit, _gate(unit), _march_speed(unit) if tap_combat else Config.RETIRE_SPEED, dt)
 		return false
+	if tap_combat:
+		var via := _cart_detour(unit)
+		if unit.pos.y > via.y + 0.1:
+			_move(unit, via, _march_speed(unit), dt)
+			return false
+		if unit.base_slot >= 0:
+			return _move(unit, base_position(unit.base_slot), _march_speed(unit), dt)
+		return true # tidak kebagian tempat berdiri: hilang di balik gerbang
 	var side := 1.0 if unit.id % 2 == 0 else -1.0
 	return _move(unit, Vector2(Config.HOME.x * side, Config.HOME.y), Config.RETIRE_SPEED, dt)
 
 
 func _finish_retiring(unit: Unit) -> void:
+	if tap_combat:
+		_enter_base(unit)
+		return
 	soldiers.erase(unit)
 	_user_units.erase(unit.user_id)
 	if blocked_users.has(unit.user_id):
@@ -651,7 +876,7 @@ func _update_customers(dt: float) -> void:
 		if unit.slot >= 0:
 			used[unit.slot] = true
 	# Prajurit yang sedang makan dihitung supaya batas 100 tidak terlampaui.
-	var room := Config.MAX_SOLDIERS - soldiers.size() - used.size()
+	var room := Config.SERVING_SLOTS if tap_combat else Config.MAX_SOLDIERS - soldiers.size() - used.size()
 	var queue_index := 0
 	var finished: Array[Unit] = []
 	for unit in customers:
@@ -696,21 +921,29 @@ func _update_customers(dt: float) -> void:
 func _update_soldiers(dt: float) -> void:
 	var home: Array[Unit] = []
 	for unit in soldiers:
+		if tap_combat:
+			_update_window(unit)
 		match unit.state:
 			Unit.State.MUTATING:
 				unit.timer -= dt
 				if unit.timer <= 0.0:
-					unit.state = Unit.State.DEPLOYING
+					if tap_combat and (unit.attack_ticks() == 0 or _field_room() <= 0):
+						_send_home(unit)
+					else:
+						unit.state = Unit.State.DEPLOYING
 			Unit.State.DEPLOYING:
 				# Lewat samping gerobak, lalu keluar melalui gerbang.
-				var side := -2.6 if unit.pos.x < 0.0 else 2.6
-				var via := Vector2(side, Config.CART.y - 1.6)
-				var goal := via if unit.pos.y > via.y + 0.1 else Config.GATE + Vector2(0.0, -0.8)
-				if _move(unit, goal, Config.SOLDIER_SPEED, dt) and goal != via:
+				var via := _cart_detour(unit)
+				var speed := _march_speed(unit) if tap_combat else Config.SOLDIER_SPEED
+				var goal := via if unit.pos.y > via.y + 0.1 else _gate(unit)
+				if _move(unit, goal, speed, dt) and goal != via:
 					unit.state = Unit.State.FIGHTING
-					unit.fighting_since = time
+					# Berbalik saat pulang tidak mengulang hitungan lama bertempur.
+					if not tap_combat or unit.fighting_since == 0.0:
+						unit.fighting_since = time
 			Unit.State.FIGHTING:
-				_fight(unit, dt)
+				if not _update_ulti(unit):
+					_fight(unit, dt)
 			Unit.State.RETIRING:
 				if _walk_home(unit, dt):
 					home.append(unit)
@@ -726,6 +959,7 @@ func _update_soldiers(dt: float) -> void:
 
 ## Mendorong unit yang terlalu rapat supaya karakter dan namanya tetap terbaca.
 func _separate(units: Array[Unit], dt: float) -> void:
+	var pushes := {}
 	for i in units.size():
 		var a := units[i]
 		if a.state != Unit.State.FIGHTING and a.state != Unit.State.ZOMBIE_ADVANCING:
@@ -737,17 +971,25 @@ func _separate(units: Array[Unit], dt: float) -> void:
 			var gap := a.pos - b.pos
 			var distance := gap.length()
 			var space := Config.PERSONAL_SPACE + a.radius + b.radius
-			if distance >= space:
+			if distance >= space - Config.PUSH_SLACK:
 				continue
 			if distance < 0.01:
 				gap = Vector2(1.0, 0.0)
 				distance = 1.0
-			var push := gap / distance * (space - distance) * minf(0.5, dt * 3.0)
+			var push := gap / distance * (space - distance) * dt * 1.5
 			# Troll tidak terdorong oleh zombie kecil.
 			if not a.is_troll or b.is_troll:
-				a.pos = _in_field(a.pos + push)
+				pushes[a] = pushes.get(a, Vector2.ZERO) + push
 			if not b.is_troll or a.is_troll:
-				b.pos = _in_field(b.pos - push)
+				pushes[b] = pushes.get(b, Vector2.ZERO) - push
+	# Dijumlahkan dulu lalu dibatasi; dorongan dari dua sisi saling meniadakan.
+	for unit in units:
+		if unit.state != Unit.State.FIGHTING and unit.state != Unit.State.ZOMBIE_ADVANCING:
+			continue
+		var wanted: Vector2 = (pushes.get(unit, Vector2.ZERO) as Vector2).limit_length(Config.MAX_PUSH)
+		unit.push = unit.push.lerp(wanted, 0.3)
+		if unit.push.length() > 0.01:
+			unit.pos = _in_field(unit.pos + unit.push)
 
 
 func _in_field(at: Vector2) -> Vector2:
@@ -765,11 +1007,14 @@ func _fight(unit: Unit, dt: float) -> void:
 		if target != null:
 			target.attackers += 1
 	if target == null:
+		unit.engaged = false
 		@warning_ignore("integer_division")
 		var row := (unit.id / 8) % 4
 		_move(unit, Vector2(-4.2 + (unit.id % 8) * 1.2, Config.GUARD_Y - row * 1.0), Config.SOLDIER_SPEED, dt)
 		return
-	if unit.pos.distance_to(target.pos) > Config.MELEE_RANGE + target.radius:
+	var reach := Config.MELEE_RANGE + target.radius + (Config.HOLD_RANGE if unit.engaged else 0.0)
+	unit.engaged = unit.pos.distance_to(target.pos) <= reach
+	if not unit.engaged:
 		# Sebar posisi di sekitar sasaran agar nama tidak menumpuk.
 		var angle := float(unit.id % 7) / 7.0 * PI
 		_move(unit, target.pos + Vector2(cos(angle), sin(angle)) * (0.9 + target.radius), Config.SOLDIER_SPEED, dt)
@@ -778,9 +1023,88 @@ func _fight(unit: Unit, dt: float) -> void:
 		var dealt := _damage(target, Config.TIERS[unit.tier - 1].damage)
 		if dealt > 0:
 			_wave_fighters[unit.user_id] = true
+			_credit(unit, "melee", dealt)
 			if target.is_troll:
 				target.hit_by[unit.user_id] = true
 			_emit("hit", {"unit": unit, "target": target, "pos": target.pos, "amount": dealt})
+
+
+func _credit(unit: Unit, source: String, dealt: int) -> void:
+	if not contribution.has(unit.user_id):
+		contribution[unit.user_id] = {"name": unit.display_name, "melee": 0, "ulti": 0}
+	contribution[unit.user_id][source] += dealt
+
+
+# --- Semburan Kuah (GDD §4A) -------------------------------------------------
+
+## Di luar gelombang (troll dari tombol operator) tidak ada anggaran gelombang yang perlu dijaga.
+func ulti_allowed() -> bool:
+	return phase == Phase.NORMAL or ulti_left >= Config.ULTI_DAMAGE
+
+
+## True selama prajurit mengumpulkan energi, sehingga ia tidak memukul biasa.
+func _update_ulti(unit: Unit) -> bool:
+	if unit.ulti_timer > 0:
+		unit.ulti_timer -= 1
+		if unit.ulti_timer == 0:
+			_fire_ulti(unit)
+		return true
+	if unit.ulti_pending == 0 or tick_count < _ulti_ready_tick or not ulti_allowed() or _ulti_target(unit) == null:
+		return false
+	unit.ulti_pending -= 1
+	unit.ulti_timer = Config.ULTI_CHARGE_TICKS
+	_ulti_ready_tick = tick_count + Config.ULTI_COOLDOWN_TICKS
+	_emit("ulti_charge", {"unit": unit, "name": unit.display_name})
+	return true
+
+
+## Troll didahulukan, lalu zombie terdekat.
+func _ulti_target(unit: Unit) -> Unit:
+	var best: Unit = null
+	var best_score := INF
+	for zombie in zombies:
+		var distance := unit.pos.distance_to(zombie.pos)
+		if not _in_reach(zombie) or distance > Config.ULTI_LENGTH:
+			continue
+		var score := distance - (100.0 if zombie.is_troll else 0.0)
+		if score < best_score:
+			best = zombie
+			best_score = score
+	return best
+
+
+## Satu anggaran damage dibagi dari sasaran terdekat. Tidak memberi XP, supaya tingkat tetap dari
+## bermain gratis.
+func _fire_ulti(unit: Unit) -> void:
+	var target := _ulti_target(unit)
+	if target == null:
+		# Sasaran keburu kalah; ulti dikembalikan dan bisa dipakai lagi.
+		unit.ulti_pending = mini(unit.ulti_pending + 1, Config.ULTI_MAX_PENDING)
+		return
+	var direction := unit.pos.direction_to(target.pos)
+	if direction == Vector2.ZERO:
+		direction = Vector2.UP
+	var lane: Array[Unit] = []
+	for zombie in zombies:
+		var offset := zombie.pos - unit.pos
+		var along := offset.dot(direction)
+		if zombie.hp > 0 and along >= -zombie.radius and along <= Config.ULTI_LENGTH \
+				and absf(offset.cross(direction)) <= Config.ULTI_HALF_WIDTH + zombie.radius:
+			lane.append(zombie)
+	lane.sort_custom(func(a: Unit, b: Unit) -> bool:
+		return unit.pos.distance_squared_to(a.pos) < unit.pos.distance_squared_to(b.pos))
+	_emit("ulti", {"unit": unit, "name": unit.display_name, "pos": unit.pos, "direction": direction})
+	var left := Config.ULTI_DAMAGE
+	for zombie in lane:
+		var dealt := _damage(zombie, left)
+		left -= dealt
+		if dealt > 0:
+			_emit("ulti_hit", {"target": zombie, "pos": zombie.pos, "amount": dealt})
+		if left == 0:
+			break
+	var applied := Config.ULTI_DAMAGE - left
+	ulti_left = maxi(0, ulti_left - applied)
+	_credit(unit, "ulti", applied)
 
 
 ## Batas kejar menahan prajurit agar tidak lari ke gerbang zombie. Zombie yang sudah menggigit
@@ -796,6 +1120,8 @@ func _pick_target(unit: Unit) -> Unit:
 		if not _in_reach(zombie):
 			continue
 		var score := unit.pos.distance_to(zombie.pos) + zombie.attackers * (0.5 if zombie.is_troll else 2.5)
+		if zombie == unit.target:
+			score -= 1.0 # tidak berganti sasaran untuk selisih kecil
 		if score < best_score:
 			best = zombie
 			best_score = score
@@ -806,6 +1132,8 @@ func _update_zombies(dt: float) -> void:
 	var gone: Array[Unit] = []
 	for zombie in zombies:
 		if zombie.hp <= 0:
+			if _is_last_slam(zombie):
+				_update_troll(zombie, dt)
 			continue
 		zombie.attack_timer = maxf(0.0, zombie.attack_timer - dt)
 		if zombie.state == Unit.State.ZOMBIE_LEAVING:
@@ -848,9 +1176,13 @@ func _update_troll(troll: Unit, dt: float) -> void:
 			_slam(troll)
 		return
 	var near_wall := troll.pos.y > Config.WALL_Y - 2.4
-	var victim := _nearest_soldier(troll)
+	# Sebelum batas kejar ia belum bertempur, supaya tidak dikalahkan di balik panel atas.
+	var victim := _nearest_soldier(troll) if troll.pos.y >= Config.CHASE_LIMIT_Y else null
 	troll.target = victim
-	if troll.pos.y < Config.TROLL_FIGHT_Y or (victim == null and not near_wall):
+	# Dihadang pasukan sebelum sampai titik tempurnya: langsung memukul. Tanpa ini pasukan besar
+	# mengalahkannya sebelum ia sempat memukul sekali pun.
+	var blocked := (victim != null or troll.attackers > 0) and troll.pos.y >= Config.CHASE_LIMIT_Y and troll.attack_timer <= 0.0
+	if not blocked and (troll.pos.y < Config.TROLL_FIGHT_Y or (victim == null and not near_wall)):
 		_move(troll, Vector2(troll.pos.x, Config.WALL_Y - 1.8), Config.TROLL_SPEED, dt)
 	elif troll.attack_timer <= 0.0:
 		troll.attack_timer = Config.TROLL_SLAM_INTERVAL
@@ -858,10 +1190,17 @@ func _update_troll(troll: Unit, dt: float) -> void:
 		_emit("troll_windup", {"unit": troll})
 
 
+## Troll yang kalah saat kepalannya sudah terangkat tetap menghantam sekali, lalu tumbang.
+func _is_last_slam(zombie: Unit) -> bool:
+	return zombie.is_troll and zombie.hp <= 0 and zombie.timer > 0.0
+
+
 func _slam(troll: Unit) -> void:
 	for soldier in soldiers:
 		if soldier.state == Unit.State.FIGHTING and soldier.pos.distance_to(troll.pos) <= Config.TROLL_SLAM_RADIUS:
-			_damage(soldier, Config.TROLL_DAMAGE_SOLDIER)
+			var dealt := _damage(soldier, Config.TROLL_DAMAGE_SOLDIER)
+			if dealt > 0:
+				_emit("slam_hit", {"target": soldier, "pos": soldier.pos, "amount": dealt})
 	if troll.pos.y > Config.WALL_Y - 2.4 and wall_hp > 0:
 		_hit_wall(Config.TROLL_DAMAGE_WALL)
 	_emit("slam", {"unit": troll, "pos": troll.pos})
@@ -890,7 +1229,7 @@ func _damage(unit: Unit, amount: int) -> int:
 
 func _remove_dead() -> void:
 	for i in range(zombies.size() - 1, -1, -1):
-		if zombies[i].hp <= 0:
+		if zombies[i].hp <= 0 and not _is_last_slam(zombies[i]):
 			kills += 1
 			# Putuskan rujukan silang agar objeknya dibebaskan.
 			zombies[i].target = null
@@ -922,13 +1261,31 @@ func _move(unit: Unit, goal: Vector2, speed: float, dt: float) -> bool:
 
 # --- Duo Kakek -------------------------------------------------------------
 
+## Jatah damage disebar sepanjang gelombang, supaya kakek tidak menghabiskannya di awal lalu diam.
+## Saat zombie sudah di tembok, mereka melempar secepat mungkin.
+func throw_gap() -> int:
+	if phase != Phase.UNDER_ATTACK:
+		return Config.THROW_INTERVAL_TICKS
+	for zombie in zombies:
+		if zombie.hp > 0 and zombie.pos.y > Config.WALL_Y - 2.4:
+			return Config.THROW_INTERVAL_TICKS
+	var enemy_hp := wave_to_spawn * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP
+	for zombie in zombies:
+		enemy_hp += zombie.hp
+	var fighters := maxi(1, soldiers.size())
+	var seconds_left := maxf(wave_to_spawn * _spawn_interval() + 10.0, enemy_hp * Config.ATTACK_INTERVAL / (fighters * Config.TIERS[0].damage))
+	var throws := maxf(1.0, float(like_engine.wave_budget) / Config.THROW_SMALL)
+	return clampi(roundi(seconds_left / Config.TICK / throws), Config.THROW_INTERVAL_TICKS, Config.THROW_MAX_GAP_TICKS)
+
+
 func _update_throws() -> void:
-	if tick_count - _throw_tick < Config.THROW_INTERVAL_TICKS:
+	var gap := throw_gap()
+	if tick_count - _throw_tick < gap:
 		return
 	var target := _front_zombie()
 	if target == null:
 		return
-	var packet := like_engine.take_packet(Config.THROW_DAMAGE_CAP)
+	var packet := like_engine.take_packet(Config.THROW_DAMAGE_CAP if gap <= Config.THROW_INTERVAL_TICKS else Config.THROW_SMALL)
 	if packet == 0:
 		return
 	_throw_tick = tick_count
@@ -1032,6 +1389,10 @@ func _collapse() -> void:
 		soldier.target = null
 		_user_units.erase(soldier.user_id)
 	soldiers.clear()
+	for unit in base:
+		_user_units.erase(unit.user_id)
+	base.clear()
+	ulti_left = 0
 	for user_id in _wave_fighters:
 		_award(user_id, Config.XP_FIGHT)
 	_wave_fighters.clear()
@@ -1047,6 +1408,7 @@ func _collapse() -> void:
 	customers.clear()
 	# Yang menunggu maju ikut antre; semua orang mulai lagi dari pesan bakso.
 	for entry in returning:
+		entry.erase("unit")
 		_pending_users[entry.user_id] = true
 	pending = back_to_queue + pending + returning
 	returning = []

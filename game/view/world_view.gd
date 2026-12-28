@@ -43,6 +43,10 @@ var _warnings := {}
 var _bubble_mesh: SphereMesh
 var _bubble_material: StandardMaterial3D
 var _bubbles := {}
+var _charges := {}
+var _broths: Array[Dictionary] = []
+var _charge_mesh: SphereMesh
+var _broth_material: StandardMaterial3D
 var _shake := 0.0
 var _attack_flash := {}
 var _clock := 0.0
@@ -80,6 +84,8 @@ func _build_meshes() -> void:
 	_bubble_mesh = Models.ball(1.15)
 	_bubble_mesh.radial_segments = 24
 	_bubble_mesh.rings = 12
+	_charge_mesh = Models.ball(0.5)
+	_broth_material = _flat_material(Color(1.0, 0.62, 0.12, 0.9))
 	_bubble_material = StandardMaterial3D.new()
 	_bubble_material.albedo_color = Color(0.35, 0.8, 1.0, 0.42)
 	_bubble_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -200,8 +206,13 @@ func handle_fx(item: Dictionary) -> void:
 		"slam":
 			_attack_flash[item.unit.id] = 1.0
 			_shake = 1.0
-			for i in 8:
-				_puff(item.pos + Vector2.from_angle(i * TAU / 8) * 1.8, Color(0.85, 0.75, 0.6), 1.1)
+			for i in 12:
+				_puff(item.pos + Vector2.from_angle(i * TAU / 12) * Config.TROLL_SLAM_RADIUS, Color(0.95, 0.8, 0.55), 1.5)
+		"ulti":
+			_shake = 0.6
+			_start_broth(item.pos, item.direction)
+		"ulti_hit":
+			_puff(item.pos, Color(1.0, 0.7, 0.2), 1.3)
 		"soldier_down":
 			_puff(item.pos, Color(0.98, 0.85, 0.7))
 		"mutate":
@@ -220,6 +231,54 @@ func handle_fx(item: Dictionary) -> void:
 			if item.phase == GameSim.Phase.COLLAPSED:
 				for i in WALL_PIECES:
 					_puff(Vector2((i - 4) * 1.26, 0), Color(0.8, 0.7, 0.6), 1.6)
+
+
+## Gelombang kuah berpijar yang menyapu jalur ulti: jalur menyala di tanah dan ombak yang maju.
+func _start_broth(at: Vector2, direction: Vector2) -> void:
+	var root := Node3D.new()
+	root.position = Vector3(at.x, 0.0, at.y)
+	root.rotation.y = atan2(-direction.x, -direction.y)
+	add_child(root)
+	var trail := MeshInstance3D.new()
+	trail.mesh = Models.box(Config.ULTI_HALF_WIDTH * 2.0, 0.05, Config.ULTI_LENGTH)
+	trail.material_override = _flat_material(Color(1.0, 0.5, 0.08, 0.55))
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trail.position = Vector3(0.0, 0.08, -Config.ULTI_LENGTH / 2.0)
+	root.add_child(trail)
+	var crest := Node3D.new()
+	root.add_child(crest)
+	for i in 7:
+		var drop := MeshInstance3D.new()
+		drop.mesh = _charge_mesh
+		drop.material_override = _broth_material
+		drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var side := (i - 3) / 3.0
+		drop.position = Vector3(side * Config.ULTI_HALF_WIDTH, 0.5, absf(side) * 0.9)
+		drop.scale = Vector3(1.5, 2.2 - absf(side), 1.3)
+		crest.add_child(drop)
+	_broths.append({"root": root, "trail": trail, "crest": crest, "age": 0.0})
+
+
+## Bola kuah yang membesar di atas kepala selama prajurit mengumpulkan energi.
+func _update_charge(unit: Unit, node: MeshInstance3D) -> void:
+	if unit.ulti_timer == 0:
+		_clear_charge(unit.id)
+		return
+	if not _charges.has(unit.id):
+		var ball := _add(_charge_mesh, Vector3.ZERO)
+		ball.material_override = _broth_material
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_charges[unit.id] = ball
+	var progress := 1.0 - float(unit.ulti_timer) / Config.ULTI_CHARGE_TICKS
+	var charge: MeshInstance3D = _charges[unit.id]
+	charge.position = node.position + Vector3.UP * 2.6
+	charge.scale = Vector3.ONE * (0.5 + progress * 1.6 + sin(_clock * 20.0) * 0.08)
+
+
+func _clear_charge(id: int) -> void:
+	if _charges.has(id):
+		(_charges[id] as Node).queue_free()
+		_charges.erase(id)
 
 
 func _puff(at: Vector2, color: Color, size := 1.0) -> void:
@@ -242,7 +301,7 @@ func _puff(at: Vector2, color: Color, size := 1.0) -> void:
 func refresh(alpha: float, delta: float) -> void:
 	_clock += delta
 	var alive := {}
-	for unit in sim.customers + sim.soldiers + sim.zombies:
+	for unit in sim.customers + sim.soldiers + sim.zombies + sim.visible_base():
 		alive[unit.id] = true
 		_update_unit(unit, alpha, delta)
 	for id in _unit_nodes.keys():
@@ -254,6 +313,7 @@ func refresh(alpha: float, delta: float) -> void:
 			_attack_flash.erase(id)
 			_clear_warning(id)
 			_clear_bubble(id)
+			_clear_charge(id)
 	_update_village(delta)
 	_update_effects(delta)
 
@@ -282,14 +342,16 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	node.position = unit_world_position(unit, alpha)
 	var moved := unit.pos - unit.prev_pos
 	var facing := moved
-	if moved.length_squared() < 0.0001 and unit.target != null:
+	var walking := moved.length() > 0.05
+	# Yang bertarung tetap menghadap lawan walau tergeser sedikit.
+	if unit.target != null and (unit.engaged or not walking):
 		facing = (unit.target as Unit).pos - unit.pos
 	if unit.is_troll and _troll_pose(unit) != "siaga":
 		facing = Vector2.DOWN # menghadap kamera supaya kepalannya selalu terlihat
 	if facing.length_squared() > 0.0001:
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(facing.x, facing.y), minf(1.0, delta * 10))
 	var phase := _clock * 9.0 + unit.id * 1.7
-	if moved.length_squared() > 0.0001:
+	if walking and not unit.engaged:
 		node.position.y = absf(sin(phase)) * 0.12
 		node.rotation.z = sin(phase) * (0.16 if unit.is_zombie else 0.07)
 	else:
@@ -307,16 +369,21 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		size *= 1.0 + sin(phase) * 0.04
 	if unit.is_soldier():
 		size *= 1.0 + (unit.tier - 1) * 0.07
+	# Di markas tempatnya sempit, jadi badan sedikit lebih kecil dan tidak membesar saat naik tingkat.
+	var in_base := unit.state == Unit.State.IN_BASE
+	if in_base:
+		size *= 0.85
 	if unit.evolve_timer > 0.0:
-		size *= 1.0 + sin((1.0 - unit.evolve_timer / Config.EVOLVE_TIME) * PI) * 0.6
+		size *= 1.0 + sin((1.0 - unit.evolve_timer / Config.EVOLVE_TIME) * PI) * (0.1 if in_base else 0.6)
 		node.rotation.y += delta * 12.0
 	if unit.gift_timer > 0.0:
 		var progress := 1.0 - unit.gift_timer / Config.MUTATE_TIME
-		size *= 1.0 + sin(progress * PI) * 0.7
+		size *= 1.0 + sin(progress * PI) * (0.1 if in_base else 0.7)
 		node.position.y += sin(progress * PI) * 0.8
 		node.rotation.y += delta * 14.0
 	node.scale = Vector3.ONE * size
 	_update_bubble(unit, node)
+	_update_charge(unit, node)
 
 
 ## Gelembung perisai. Mengecil pada detik terakhir sebagai tanda akan habis.
@@ -446,6 +513,16 @@ func _update_effects(delta: float) -> void:
 		var goal := Vector3(target.pos.x, 0.8, target.pos.y)
 		projectile.node.position = projectile.from.lerp(goal, t) + Vector3.UP * sin(t * PI) * 2.0
 		projectile.node.rotation = Vector3(projectile.age * 14, projectile.age * 9, 0)
+	for i in range(_broths.size() - 1, -1, -1):
+		var broth := _broths[i]
+		broth.age += delta
+		var progress: float = broth.age / 0.8
+		if progress >= 1.0:
+			broth.root.queue_free()
+			_broths.remove_at(i)
+			continue
+		broth.crest.position.z = -Config.ULTI_LENGTH * minf(1.0, progress * 1.3)
+		(broth.trail.material_override as StandardMaterial3D).albedo_color.a = 0.55 * (1.0 - progress)
 	for i in range(_puffs.size() - 1, -1, -1):
 		var puff := _puffs[i]
 		puff.age += delta * 2.2

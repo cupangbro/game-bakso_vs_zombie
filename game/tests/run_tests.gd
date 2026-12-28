@@ -1055,3 +1055,292 @@ func test_queue_numbers_follow_the_line() -> void:
 	equal(numbers.get("sim-user-8", 0), numbers.size(), "yang terakhir di ujung")
 	sim.returning.append({"user_id": "x", "name": "X", "gift_look": false})
 	equal(sim.queue_numbers(), {}, "tanpa nomor saat dua jalur bergantian")
+
+
+func test_troll_always_gets_to_slam() -> void:
+	for count: int in [10, 50, 100]:
+		for random_seed in 4:
+			var sim := GameSim.new(random_seed + 1)
+			sim.waves_enabled = false
+			for i in count:
+				@warning_ignore("integer_division")
+				sim.add_test_soldier("u%d" % i, "U", Vector2(-4.5 + i % 10, -4.0 - (i / 10) * 0.25))
+			sim.add_troll()
+			var slams := 0
+			var hurt := false
+			for i in 900:
+				sim.tick()
+				slams += sim.fx.filter(func(item: Dictionary) -> bool: return item.type == "slam").size()
+				hurt = hurt or sim.soldiers.any(func(unit: Unit) -> bool: return unit.hp < unit.max_hp)
+				sim.fx.clear()
+				if sim.zombies.is_empty():
+					break
+			check(slams > 0 and hurt, "%d prajurit: %d pukulan" % [count, slams])
+			if count > 10:
+				check(sim.zombies.is_empty(), "troll tetap bisa dikalahkan %d prajurit" % count)
+
+
+# --- Serangan dari tap dan gift (GDD §4A) -----------------------------------
+
+func _tap_sim(players: int, waves := false) -> GameSim:
+	var sim := GameSim.new(3)
+	sim.tap_combat = true
+	sim.gift_combat = true
+	sim.waves_enabled = waves
+	var source := Simulator.new()
+	join(sim, source, players)
+	run(sim, 20)
+	_tap_source = source
+	return sim
+
+
+var _tap_source: Simulator
+
+
+func _unit(sim: GameSim, number: int) -> Unit:
+	return sim._user_units.get("sim-user-%d" % number) as Unit
+
+
+func _tap(sim: GameSim, number: int, count := 1) -> String:
+	return sim.submit_event(_tap_source.like(_tap_source.viewer(number), count))
+
+
+func _give(sim: GameSim, number: int, gift: String, combo := "") -> String:
+	return sim.submit_event(_tap_source.gift(_tap_source.viewer(number), gift, combo))
+
+
+func test_only_the_tapper_attacks() -> void:
+	for active: int in [1, 2]:
+		var sim := _tap_sim(2)
+		equal([_unit(sim, 1).state, _unit(sim, 2).state], [Unit.State.IN_BASE, Unit.State.IN_BASE], "keduanya menunggu di markas")
+		var id := _unit(sim, active).id
+		_tap(sim, active, 50) # satu kiriman berisi banyak tap tetap satu jendela
+		sim.tick()
+		equal(_unit(sim, active).state, Unit.State.DEPLOYING, "maju")
+		run(sim, 7.8)
+		equal(_unit(sim, active).state, Unit.State.FIGHTING, "masih menyerang sebelum 8 detik")
+		equal(_unit(sim, 3 - active).state, Unit.State.IN_BASE, "yang lain tetap di markas")
+		run(sim, 0.3)
+		equal(_unit(sim, active).state, Unit.State.RETIRING, "pulang setelah 8 detik")
+		run(sim, 5)
+		equal([_unit(sim, active).state, _unit(sim, active).id], [Unit.State.IN_BASE, id], "avatar yang sama di markas")
+
+
+func test_tap_refreshes_window() -> void:
+	var sim := _tap_sim(1)
+	_tap(sim, 1)
+	run(sim, 6)
+	var event := _tap_source.like(_tap_source.viewer(1), 1)
+	equal(sim.submit_event(event), "accepted", "tap kedua")
+	equal(_unit(sim, 1).tap_left, Config.TAP_TICKS, "kembali ke 8 detik, tidak menumpuk")
+	run(sim, 4)
+	equal(sim.submit_event(event), "duplicate", "event kembar")
+	check(_unit(sim, 1).tap_left <= 40, "event kembar tidak menyegarkan")
+	equal(sim.like_engine.accepted_likes, 2, "event kembar tidak menambah like kakek")
+
+
+func test_attack_command_turns_soldier_around() -> void:
+	var sim := _tap_sim(1)
+	var unit := _unit(sim, 1)
+	unit.hp = 37
+	equal(sim.submit_event(_tap_source.chat(_tap_source.viewer(1), "serang")), "accepted", "serang dari markas")
+	run(sim, 8.3)
+	equal(unit.state, Unit.State.RETIRING, "sedang pulang")
+	_tap(sim, 1)
+	check(unit.state in [Unit.State.FIGHTING, Unit.State.DEPLOYING], "berbalik")
+	run(sim, 14)
+	equal([unit.state, unit.hp, sim._user_units.size()], [Unit.State.IN_BASE, 37, 1], "HP tidak pulih dan avatar tidak ganda")
+	equal(sim.submit_event(_tap_source.chat(_tap_source.viewer(9), "serang")), "no_soldier", "belum punya prajurit")
+	equal(sim.submit_event(_tap_source.chat(_tap_source.viewer(1))), "active", "tidak bisa pesan avatar kedua")
+
+
+func test_gift_window_is_separate_from_tap() -> void:
+	for case: Array in [["mawar", 100, 0], ["donat", 200, 1], ["galaksi", 300, 1]]:
+		var sim := _tap_sim(1)
+		var unit := _unit(sim, 1)
+		_give(sim, 1, case[0])
+		equal([unit.gift_left, unit.tap_left, unit.ulti_pending], [case[1], 0, case[2]], "gift %s" % case[0])
+		run(sim, case[1] / 10.0 - 0.1)
+		equal(unit.state, Unit.State.FIGHTING, "%s: bertahan sampai habis" % case[0])
+		run(sim, 0.4)
+		equal(unit.state, Unit.State.RETIRING, "%s: lalu pulang" % case[0])
+	var again := _tap_sim(1)
+	_give(again, 1, "galaksi")
+	run(again, 5)
+	_give(again, 1, "mawar")
+	check(_unit(again, 1).gift_left > 240, "gift kecil tidak memotong sisa gift besar")
+	equal(_give(again, 1, "donat", "c1"), "accepted", "combo pertama")
+	equal(_give(again, 1, "donat", "c1"), "duplicate", "combo yang sama")
+	equal(_unit(again, 1).ulti_pending, 2, "satu ulti per combo")
+	_give(again, 1, "tidak dikenal")
+	equal(_unit(again, 1).ulti_pending, 2, "gift tak terdaftar hanya visual")
+
+
+func test_gift_visual_only_gives_no_power() -> void:
+	var sim := _tap_sim(1)
+	sim.gift_combat = false
+	_give(sim, 1, "galaksi")
+	equal([_unit(sim, 1).attack_ticks(), _unit(sim, 1).ulti_pending], [0, 0], "GIFT_VISUAL_ONLY")
+	sim.gift_enabled = false
+	equal(_give(sim, 1, "galaksi"), "ignored", "GIFT_OFF")
+
+
+func test_broth_blast_shares_one_budget() -> void:
+	var sim := _tap_sim(1)
+	_give(sim, 1, "galaksi")
+	_give(sim, 1, "donat")
+	run(sim, 4)
+	for i in 4:
+		sim.add_zombie(Vector2(_unit(sim, 1).pos.x + i * 0.1, _unit(sim, 1).pos.y - 1.0 - i * 0.4))
+	var troll := sim.add_troll()
+	troll.pos = Vector2(0.0, -6.0)
+	sim.fx.clear()
+	var hits := {}
+	var fired: Array[float] = []
+	for i in 130:
+		sim.tick()
+		for item in sim.fx:
+			if item.type == "ulti":
+				fired.append(sim.time)
+				hits[fired.size()] = 0
+			elif item.type == "ulti_hit":
+				hits[fired.size()] += item.amount
+		sim.fx.clear()
+	equal(fired.size(), 2, "dua gift, dua ulti")
+	check(fired[1] - fired[0] >= Config.ULTI_COOLDOWN_TICKS * Config.TICK - 0.01, "ada jeda")
+	for total: int in hits.values():
+		check(total > 0 and total <= Config.ULTI_DAMAGE, "damage %d dalam anggaran" % total)
+	equal(sim.contribution["sim-user-1"].ulti, hits.values().reduce(func(a: int, b: int) -> int: return a + b), "tercatat")
+
+
+func test_broth_blast_respects_wave_budget() -> void:
+	var sim := _tap_sim(1)
+	_give(sim, 1, "galaksi")
+	sim.start_wave_now()
+	equal(sim.ulti_left, 250, "25% dari 1000 HP")
+	var total := 0
+	for i in 600:
+		if i % 20 == 0:
+			_give(sim, 1, "galaksi")
+		sim.tick()
+		for item in sim.fx:
+			total += item.amount if item.type == "ulti_hit" and sim.wave_number == 1 else 0
+		sim.fx.clear()
+	check(total > 0 and total <= 250, "damage ulti gelombang ini %d" % total)
+
+
+func test_field_capacity_with_taps() -> void:
+	var sim := _tap_sim(1)
+	for i in Config.MAX_SOLDIERS + 5:
+		var unit := sim.add_test_soldier("isi-%d" % i, "Isi", Vector2(0, -3))
+		unit.state = Unit.State.RETIRING
+		sim._enter_base(unit)
+		sim.submit_event({"id": "isi-%d" % i, "type": "like", "user_id": "isi-%d" % i, "count": 1})
+	_tap(sim, 1)
+	var most := 0
+	for i in 300:
+		for k in Config.MAX_SOLDIERS + 5:
+			if i % 50 == 0:
+				sim.submit_event({"id": "tap-%d-%d" % [i, k], "type": "like", "user_id": "isi-%d" % k, "count": 1})
+		sim.tick()
+		most = maxi(most, Config.MAX_SOLDIERS - sim._field_room())
+	equal(most, Config.MAX_SOLDIERS, "lapangan tidak melebihi batas")
+	equal(_unit(sim, 1).state, Unit.State.IN_BASE, "menunggu giliran")
+	equal(_unit(sim, 1).tap_left, Config.TAP_TICKS, "waktu tidak hangus saat menunggu")
+	run(sim, 40)
+	check(_unit(sim, 1).state != Unit.State.IN_BASE or _unit(sim, 1).tap_left == 0, "akhirnya mendapat giliran")
+	equal(sim._user_units.size(), sim.soldiers.size() + sim.base.size(), "tidak ada avatar ganda")
+
+
+func test_long_duty_rotates_with_taps() -> void:
+	var sim := _tap_sim(1)
+	for i in Config.MAX_SOLDIERS:
+		sim.add_test_soldier("isi-%d" % i, "Isi", Vector2(0, -3)).gift_left = 5000
+	_tap(sim, 1)
+	run(sim, Config.MIN_DUTY_TIME + 15.0)
+	equal(_unit(sim, 1).fighting_since > 0.0 or _unit(sim, 1).tap_left == 0, true, "yang menunggu maju")
+	equal(sim._user_units.size(), Config.MAX_SOLDIERS + 1, "yang digantikan tidak hilang")
+
+
+func test_collapse_and_death_clear_powers() -> void:
+	var sim := _tap_sim(3)
+	_give(sim, 1, "galaksi")
+	run(sim, 4)
+	_unit(sim, 1).hp = 0
+	sim.tick()
+	equal(_unit(sim, 1), null, "gugur menghapus avatar dan kekuatannya")
+	_tap(sim, 2)
+	sim.break_wall()
+	run(sim, 1)
+	equal([sim.base.size(), sim.soldiers.size(), sim._user_units.size(), sim.ulti_left], [0, 0, 0, 0], "runtuh membersihkan semua")
+	_tap(sim, 2)
+	run_until(sim, GameSim.Phase.NORMAL, 150)
+	run(sim, 20)
+	check(_unit(sim, 2) == null or _unit(sim, 2).attack_ticks() == 0, "tidak ada sisa jendela serang")
+
+
+func test_blocked_viewer_leaves_base() -> void:
+	var sim := _tap_sim(2)
+	sim.block_user("sim-user-1")
+	equal([_unit(sim, 1), sim.base.size()], [null, 1], "hilang dari markas")
+	equal(_tap(sim, 1), "blocked", "tidak bisa maju lagi")
+
+
+## Kerumunan yang saling dorong tidak boleh melompat atau bergetar.
+func test_crowd_moves_smoothly() -> void:
+	var sim := GameSim.new(1)
+	var source := Simulator.new()
+	join(sim, source, 60)
+	var last := {}
+	var steps := 0
+	var reversed := 0
+	var farthest := 0.0
+	for i in 1200:
+		sim.tick()
+		sim.fx.clear()
+		for unit in sim.soldiers:
+			var step := unit.pos - unit.prev_pos
+			var before: Vector2 = last.get(unit.id, Vector2.ZERO)
+			last[unit.id] = step
+			if unit.state != Unit.State.FIGHTING:
+				continue
+			steps += 1
+			farthest = maxf(farthest, step.length())
+			if minf(step.length(), before.length()) > 0.02 and step.normalized().dot(before.normalized()) < -0.3:
+				reversed += 1
+	check(farthest <= 0.55, "langkah terjauh %.2f" % farthest)
+	check(reversed * 100 <= steps * 4, "%d dari %d langkah berbalik arah" % [reversed, steps])
+
+
+## Kakek tidak boleh menghabiskan jatahnya di awal lalu diam selama sisa gelombang.
+func test_grandpas_keep_throwing() -> void:
+	var sim := _tap_sim(20)
+	sim.wave_number = 2
+	sim.submit_event(_tap_source.like(_tap_source.viewer(1), 5000))
+	sim.start_wave_now()
+	var idle := 0
+	var longest := 0
+	while sim.phase == GameSim.Phase.UNDER_ATTACK:
+		if sim.tick_count % 30 == 0:
+			for number in range(1, 21):
+				_tap(sim, number)
+		sim.tick()
+		idle = idle + 1 if sim._front_zombie() != null else idle
+		for item in sim.fx:
+			if item.type == "throw":
+				longest = maxi(longest, idle)
+				idle = 0
+		sim.fx.clear()
+	longest = maxi(longest, idle)
+	check(longest <= 60, "diam terlama %.1f detik" % (longest / 10.0))
+
+
+## Rombongan yang pulang bersamaan tidak boleh berdiri di titik yang sama.
+func test_base_has_room() -> void:
+	var sim := _tap_sim(30)
+	run(sim, 40)
+	var shown := sim.visible_base()
+	equal([sim.base.size(), shown.size()], [30, Config.MAX_BASE_VISIBLE], "sebagian terlihat")
+	for i in shown.size():
+		for k in i:
+			check(shown[i].pos.distance_to(shown[k].pos) > 0.9, "jarak di markas")

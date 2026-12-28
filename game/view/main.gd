@@ -1,6 +1,6 @@
 extends Node
 ## Menghubungkan simulator, GameSim, dan tampilan.
-## Argumen setelah `--`: --scenario=30v30|likes100k|gift|troll|batas|perisai|tingkat|10k|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N, --panel, --host, --simpan, --kualitas=0|1|2
+## Argumen setelah `--`: --scenario=serang|semburan|30v30|likes100k|gift|troll|batas|perisai|tingkat|10k|demo|runtuh, --seconds=N, --shot=path.png, --shot-at=N, --panel, --host, --simpan, --otomatis, --kualitas=0|1|2
 
 const Config := preload("res://core/config.gd")
 const GameSim := preload("res://core/game_sim.gd")
@@ -17,6 +17,9 @@ const WorldView := preload("res://view/world_view.gd")
 
 const SAVE_PATH := "user://progres.json"
 const SAVE_INTERVAL := 10.0
+## Skenario yang mengatur prajurit sendiri memakai aturan lama: bertempur tanpa menunggu tap.
+const AUTO_FIGHT: Array[String] = ["30v30", "likes100k", "gift", "troll", "batas", "perisai", "tingkat"]
+const TAP_EVERY_TICKS := 30 # tap otomatis: tiap penonton 3 detik sekali
 const CROWD_VIEWERS := 10000
 const CROWD_EVENTS_PER_TICK := 100 # 1.000 event per detik
 
@@ -41,6 +44,7 @@ var _stopped := false
 var _recent: Array[Dictionary] = []
 var _auto := false
 var _crowd := false
+var _tapping := false
 var _auto_timer := 0.0
 var _args := {}
 var _elapsed := 0.0
@@ -107,6 +111,7 @@ func _use_store(new_store: ProgressStore) -> void:
 func _exit_tree() -> void:
 	if store != null:
 		store.save_now(sim.snapshot())
+	sim.dispose()
 
 
 func _show_host() -> void:
@@ -133,7 +138,10 @@ func _new_session() -> void:
 	for node in [world, hud]:
 		if node != null:
 			(node as Node).queue_free()
+	if sim != null:
+		sim.dispose()
 	sim = GameSim.new(randi())
+	sim.tap_combat = not _args.has("otomatis") and _args.get("scenario", "") not in AUTO_FIGHT
 	source = Simulator.new()
 	world = WorldView.new()
 	add_child(world)
@@ -150,6 +158,17 @@ func _new_session() -> void:
 
 func _start_scenario() -> void:
 	match _args.get("scenario", ""):
+		"serang":
+			# Dua pemain, Akbar dan Sari. Tap dan gift dari panel simulator.
+			sim.gift_combat = true
+			for i in 2:
+				sim.submit_event(source.chat(source.new_viewer()))
+		"semburan":
+			# Peragaan: delapan pemain, tap, lalu Donat di depan troll.
+			sim.gift_combat = true
+			sim.wave_number = 3
+			for i in 8:
+				sim.submit_event(source.chat(source.new_viewer()))
 		"30v30":
 			sim.waves_enabled = false
 			hud.show_fps = true
@@ -228,6 +247,8 @@ func _process(delta: float) -> void:
 				_simulate_audience()
 			if _crowd:
 				_simulate_crowd()
+			if _tapping:
+				_simulate_taps()
 			sim.tick()
 			_route_fx()
 	else:
@@ -266,6 +287,12 @@ func _scripted_events() -> void:
 			if sim.grandpas_resting():
 				_script_done = true
 				sim.submit_event(source.like(source.viewer(1), 7))
+		"semburan":
+			if sim.tick_count % 50 == 0:
+				for number in range(2, 9):
+					sim.submit_event(source.like(source.viewer(number), 1))
+			if sim.time >= 24.0 and sim.tick_count % 150 == 0:
+				sim.submit_event(source.gift(source.viewer(1), "donat"))
 		"perisai":
 			# Satu zombie untuk tiap prajurit supaya damage yang ditahan terlihat.
 			while sim.zombies.size() < 2:
@@ -279,6 +306,10 @@ func _scripted_events() -> void:
 
 
 func _simulate_audience() -> void:
+	# Sekitar separuh penonton rajin tap, sisanya hanya memesan.
+	for number in range(1, source.viewer_count() + 1, 2):
+		if randf() < 0.02:
+			sim.submit_event(source.like(source.viewer(number), randi_range(1, 8)))
 	_auto_timer -= Config.TICK
 	if _auto_timer > 0.0:
 		return
@@ -306,11 +337,29 @@ func _simulate_crowd() -> void:
 		elif roll < 0.999:
 			sim.submit_event(source.like(person, randi_range(1, 15)))
 		else:
-			sim.submit_event(source.gift(person))
+			sim.submit_event(source.gift(person, Config.GIFT_CATALOG.keys().pick_random()))
+
+
+## Semua penonton yang punya prajurit tap terus, bergiliran supaya tidak serentak.
+func _simulate_taps() -> void:
+	for unit in sim.soldiers + sim.base:
+		if (sim.tick_count + unit.id * 7) % TAP_EVERY_TICKS == 0:
+			sim.submit_event(source.like({"user_id": unit.user_id, "name": unit.display_name}, 1))
+
+
+func _everyone_taps() -> void:
+	if not sim.tap_combat:
+		_resting_viewers_attack(sim.resting.size())
+		return
+	for unit in sim.soldiers + sim.base:
+		sim.submit_event(source.like({"user_id": unit.user_id, "name": unit.display_name}, 1))
 
 
 func _resting_viewers_attack(count: int) -> void:
-	for user_id: String in sim.resting.keys().slice(0, count):
+	var ids := sim.resting.keys()
+	for unit in sim.base:
+		ids.append(unit.user_id)
+	for user_id: String in ids.slice(0, count):
 		sim.submit_event(source.chat(source.viewer(int(user_id.trim_prefix("sim-user-"))), "serang"))
 
 
@@ -336,7 +385,8 @@ func _route_fx() -> void:
 			"joined": sfx.play("join")
 			"wave_won": sfx.play("win")
 			"troll": sfx.play("roar")
-			"slam": sfx.play("slam")
+			"slam", "ulti": sfx.play("slam")
+			"ulti_charge": sfx.play("windup")
 			"phase":
 				if item.phase in [GameSim.Phase.CRITICAL, GameSim.Phase.COLLAPSED]:
 					sfx.play("alarm")
@@ -406,7 +456,14 @@ func _on_host_action(action: String) -> void:
 			narrator.read_comments = not narrator.read_comments
 			narrator.forget_comments()
 		"gift":
-			sim.gift_enabled = not sim.gift_enabled
+			# Visual saja, mati, lalu uji tempur untuk simulator.
+			if sim.gift_combat:
+				sim.gift_combat = false
+			elif sim.gift_enabled:
+				sim.gift_enabled = false
+			else:
+				sim.gift_enabled = true
+				sim.gift_combat = sim.tap_combat
 		"quality":
 			quality.next_mode()
 			world.set_quality(quality.level)
@@ -443,7 +500,16 @@ func _on_action(action: String) -> void:
 			for number in range(1, source.viewer_count() + 1):
 				sim.submit_event(source.chat(source.viewer(number)))
 		"attack":
-			_resting_viewers_attack(sim.resting.size())
+			_everyone_taps()
+		"taps":
+			_tapping = not _tapping
+			panel.show_taps(_tapping)
+		"tapA", "tapB":
+			sim.submit_event(source.like(source.viewer(1 if action == "tapA" else 2), 1))
+		"chatA", "chatB":
+			sim.submit_event(source.chat(source.viewer(1 if action == "chatA" else 2), "serang"))
+		"giftA_mawar", "giftA_donat", "giftA_galaksi", "giftB_mawar", "giftB_donat", "giftB_galaksi":
+			sim.submit_event(source.gift(source.viewer(1 if action[4] == "A" else 2), action.get_slice("_", 1)))
 		"auto":
 			_auto = not _auto
 		"crowd":
@@ -463,6 +529,8 @@ func _on_action(action: String) -> void:
 		"reset":
 			_auto = false
 			_crowd = false
+			_tapping = false
+			panel.show_taps(false)
 			_paused = false
 			_stopped = false
 			# Skenario dari baris perintah berhenti di sini, termasuk event yang belum terkirim.
@@ -470,14 +538,22 @@ func _on_action(action: String) -> void:
 			_shield_script.clear()
 			# Pilihan aman host, tingkat penonton, dan rekor tetap berlaku di sesi berikutnya.
 			var gift_enabled := sim.gift_enabled
+			var gift_combat := sim.gift_combat
 			var blocked := sim.blocked_users
 			var profiles := sim.profiles
 			var best_wave := sim.best_wave
 			_new_session()
 			sim.gift_enabled = gift_enabled
+			sim.gift_combat = gift_combat and sim.tap_combat
 			sim.blocked_users = blocked
 			sim.profiles = profiles
 			sim.best_wave = best_wave
+
+
+## Klik di layar game meniru tap semua penonton. Panel simulator menahan kliknya sendiri.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and sim.tap_combat:
+		_everyone_taps()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

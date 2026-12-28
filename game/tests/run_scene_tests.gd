@@ -20,6 +20,7 @@ func _initialize() -> void:
 	await _test_host_panel()
 	await _test_voice_fallback()
 	await _test_progress_survives_restart()
+	await _test_tap_buttons()
 	print("%d gagal" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -142,6 +143,92 @@ func _test_progress_survives_restart() -> void:
 	main.queue_free()
 	await process_frame
 	ProgressStore.new(path).erase()
+
+
+## Tombol dua pemain, gift, dan pilihan host pada aturan tap.
+func _test_tap_buttons() -> void:
+	var main := Main.new()
+	main._args = {"scenario": "serang"}
+	root.add_child(main)
+	for i in 200:
+		main._process(0.1)
+	_check(main.sim.base.size() == 2, "Akbar dan Sari menunggu di markas")
+	main._on_action("tapA")
+	main._process(0.1)
+	_check(main.sim.soldiers.size() == 1 and main.sim.soldiers[0].display_name == "Akbar", "hanya Akbar maju")
+	main._on_action("giftB_donat")
+	_check(main.sim._user_units["sim-user-2"].gift_left == 200, "Donat Sari 20 detik")
+	var left: int = main.sim._user_units["sim-user-1"].tap_left
+	main._on_host_action("pause")
+	for i in 30:
+		main._process(0.1)
+	_check(main.sim._user_units["sim-user-1"].tap_left == left, "jeda host membekukan timer")
+	main._on_host_action("pause")
+	main._on_action("taps")
+	for i in 150:
+		main._process(0.1)
+	_check(main.sim.soldiers.size() == 2 and main.sim.base.is_empty(), "tap otomatis menahan semua prajurit di lapangan")
+	main._on_action("taps")
+	for i in 330:
+		main._process(0.1)
+	_check(main.sim.soldiers.is_empty(), "tap otomatis berhenti dan semua pulang")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(500, 700)
+	root.push_input(click)
+	main._process(0.1)
+	_check(main.sim.base.all(func(unit: RefCounted) -> bool: return unit.attack_ticks() > 0), "klik layar dihitung tap semua penonton")
+	_check(not main.sim.soldiers.is_empty(), "prajurit maju setelah klik")
+	main._on_action("reset")
+	_check(main.sim.base.is_empty() and main.sim.soldiers.is_empty() and main.sim.tap_combat, "sesi baru kosong")
+	main._on_host_action("gift")
+	_check(not main.sim.gift_combat and main.sim.gift_enabled, "host mematikan uji tempur")
+	await _test_gift_mode_stops_powers()
+	main.queue_free()
+	await process_frame
+	main = Main.new()
+	root.add_child(main)
+	_check(main.sim.tap_combat and not main.sim.gift_combat, "default tetap GIFT_VISUAL_ONLY")
+	main.queue_free()
+	await process_frame
+
+
+## Panel host pindah dari UJI TEMPUR: Donat yang masih menunggu tidak boleh menembakkan ulti.
+func _test_gift_mode_stops_powers() -> void:
+	for presses: int in [1, 2]: # visual saja, lalu mati
+		for charging: bool in [false, true]:
+			var main := Main.new()
+			main._args = {"scenario": "serang"}
+			root.add_child(main)
+			main.sim.waves_enabled = false
+			for i in 200:
+				main._process(0.1)
+			main._on_action("giftA_donat")
+			var akbar: RefCounted = main.sim._user_units["sim-user-1"]
+			if charging:
+				for i in 30:
+					main._process(0.1)
+				main.sim.add_troll().pos = Vector2(0, -6)
+				for i in 100:
+					if akbar.ulti_timer > 0:
+						break
+					main._process(0.1)
+				_check(akbar.ulti_timer > 0, "ulti sedang diisi")
+			main._on_action("tapB")
+			for i in presses:
+				main._on_host_action("gift")
+			var sari: RefCounted = main.sim._user_units["sim-user-2"]
+			_check(akbar.gift_left == 0 and akbar.ulti_pending == 0 and akbar.ulti_timer == 0, "efek gift berhenti")
+			_check(sari.tap_left == 80, "waktu tap tetap")
+			_check(main.sim.gift_enabled == (presses == 1), "mode sesuai panel")
+			if not charging:
+				main._on_action("troll")
+			for i in 300:
+				main._process(0.1)
+			_check(main.sim.contribution.get("sim-user-1", {"ulti": 0}).ulti == 0, "tidak ada Semburan Kuah")
+			main.queue_free()
+			await process_frame
 
 
 func _check(passed: bool, label: String) -> void:

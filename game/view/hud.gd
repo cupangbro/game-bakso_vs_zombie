@@ -24,6 +24,7 @@ const INK := Color(0.13, 0.11, 0.1)
 const CREAM := Color(1.0, 0.97, 0.88)
 const TIER_COLORS: Array[Color] = [Color.WHITE, Color(0.68, 0.86, 1.0), Color(0.7, 1.0, 0.6)]
 const NUMBER_AGE := 0.9 # detik
+const SLAM_TIME := 0.8
 const NUMBER_RISE := 70.0 # piksel per detik
 ## Batas bawah panel atas; angka damage tidak boleh naik ke baliknya.
 const PANEL_BOTTOM := SAFE_TOP + 322.0
@@ -39,10 +40,14 @@ var confirm := OrderConfirm.new()
 var _font: Font
 var _numbers: Array[Dictionary] = []
 var _feed: Array[Dictionary] = []
+## ID prajurit yang namanya tampil pada frame sebelumnya. Didahulukan supaya nama tidak berkedip.
+var _named_before := {}
+var _slams: Array[Dictionary] = []
 var _boss_boxes := {}
 var _taken: Array[Rect2] = []
 var _banner := ""
 var _banner_age := 99.0
+var _banner_y := 584.0
 var _retire_boxes: Array[Dictionary] = []
 var _widths := {}
 var _panel_style: StyleBoxFlat
@@ -79,6 +84,19 @@ func handle_fx(item: Dictionary) -> void:
 			_add_feed("%s dapat perisai 3 detik!" % item.name)
 		"notice":
 			_add_feed(item.text)
+		"attack":
+			_add_feed("%s maju menyerang %d detik!" % [item.name, item.seconds])
+		"ulti_charge":
+			_add_feed("%s menyiapkan Semburan Kuah!" % item.name)
+		"ulti":
+			# Di dekat tembok, supaya nama dan bar troll tidak tertutup.
+			_show_banner("Semburan Kuah!", 1010.0)
+		"ulti_hit":
+			_add_number(item, 56, Color(1.0, 0.65, 0.2))
+		"slam_hit":
+			_add_number(item, 44, Color(1.0, 0.35, 0.25))
+		"slam":
+			_slams.append({"pos": item.pos, "age": 0.0})
 		"retire":
 			_add_feed("%s istirahat, ketik \"serang\" untuk maju lagi" % item.name)
 		"returned":
@@ -111,8 +129,9 @@ func clear_feed() -> void:
 	confirm.clear()
 
 
-func _show_banner(text: String) -> void:
+func _show_banner(text: String, y := 584.0) -> void:
 	_banner = text
+	_banner_y = y
 	_banner_age = 0.0
 
 
@@ -151,6 +170,9 @@ func refresh(tick_alpha: float, delta: float, real_delta: float) -> void:
 		return _confirm_rows(entries, {}).size() <= OrderConfirm.MAX_ROWS)
 	alpha = tick_alpha
 	_banner_age += delta
+	for slam in _slams:
+		slam.age += delta
+	_slams = _slams.filter(func(slam: Dictionary) -> bool: return slam.age < SLAM_TIME)
 	for list in [_numbers, _feed]:
 		for i in range(list.size() - 1, -1, -1):
 			list[i].age += delta
@@ -167,6 +189,7 @@ func _draw() -> void:
 	_draw_numbers()
 	_draw_trolls()
 	_draw_retire_boxes()
+	_draw_slams()
 	_draw_status()
 	_draw_feed()
 	_draw_confirm()
@@ -177,7 +200,7 @@ func _draw() -> void:
 		return
 	if _banner_age < 2.6:
 		var pop := minf(1.0, _banner_age * 5.0)
-		_text_center(_banner, Vector2(540, 584), int(74 * pop) + 1, Color(1.0, 0.9, 0.35), 18)
+		_text_center(_banner, Vector2(540, _banner_y), int(74 * pop) + 1, Color(1.0, 0.9, 0.35), 18)
 
 
 ## Ruang nama dan bar troll dipesan lebih dulu, sebelum label pemain.
@@ -187,7 +210,7 @@ func _place_boss_boxes() -> void:
 		if not zombie.is_troll or zombie.hp <= 0:
 			continue
 		var at := _screen(zombie, 6.4)
-		var box := Rect2(at.x - 131, maxf(at.y, PANEL_BOTTOM), 262, 64)
+		var box := Rect2(at.x - 150, maxf(at.y, PANEL_BOTTOM), 300, 64)
 		for other in _boss_boxes.values():
 			if other.intersects(box):
 				box.position.y = other.end.y + 6
@@ -198,8 +221,10 @@ func _draw_units() -> void:
 	var taken := _taken
 	taken.assign(_boss_boxes.values())
 	if _banner_age < 2.6:
-		taken.append(BANNER_BOX)
+		taken.append(Rect2(BANNER_BOX.position + Vector2(0, _banner_y - 584.0), BANNER_BOX.size))
 	var retiring := sim.soldiers.filter(func(unit: Unit) -> bool: return unit.state == Unit.State.RETIRING)
+	if sim.tap_combat:
+		retiring = retiring.slice(0, 4)
 	for unit: Unit in retiring:
 		_draw_retire_tag(unit, taken)
 	var crowded := sim.soldiers.size() > CROWD
@@ -211,14 +236,17 @@ func _draw_units() -> void:
 			var at := _screen(zombie, 2.35)
 			_bar(Rect2(at.x - 22, at.y + 14, 44, 6), float(zombie.hp) / zombie.max_hp, Color(0.95, 0.35, 0.3))
 	# Yang terdekat ke kamera mendapat nama lebih dulu; nama yang bertumpuk dilewati.
-	var people := sim.soldiers + sim.customers
+	var people := sim.soldiers + sim.customers + sim.visible_base()
 	# Pengirim gift yang sedang bermutasi didahulukan, lalu prajurit yang berperisai.
 	people.sort_custom(func(a: Unit, b: Unit) -> bool:
 		if (a.gift_timer > 0.0) != (b.gift_timer > 0.0):
 			return a.gift_timer > 0.0
 		if (sim.shield_ticks_left(a) > 0) != (sim.shield_ticks_left(b) > 0):
 			return sim.shield_ticks_left(a) > 0
-		return a.pos.y > b.pos.y)
+		if _named_before.has(a.id) != _named_before.has(b.id):
+			return _named_before.has(a.id)
+		return a.id < b.id if is_equal_approx(a.pos.y, b.pos.y) else a.pos.y > b.pos.y)
+	var named_now := {}
 	for unit in people:
 		if unit.is_soldier() and unit.hp < unit.max_hp and (not crowded or named.has(unit.id)):
 			var at := _screen(unit, 2.35)
@@ -250,15 +278,35 @@ func _draw_units() -> void:
 				break
 		if free:
 			taken.append(rect)
+			named_now[unit.id] = true
 			var color: Color = Color(1.0, 0.87, 0.4) if unit.gift_look else TIER_COLORS[unit.tier - 1]
 			_outlined(unit.display_name, Vector2(rect.position.x + 5, at.y - 9), 30, color, 9)
 			if shielded:
 				_draw_shield_status(unit, Vector2(at.x, rect.position.y), taken)
-			elif unit.state == Unit.State.FIGHTING and not crowded:
+			elif sim.tap_combat or (unit.state == Unit.State.FIGHTING and not crowded):
 				labels.append({"unit": unit, "at": Vector2(at.x, rect.position.y)})
+	_named_before = named_now
 	# Progres dan jeda setelah semua nama, supaya tidak menghalangi nama orang lain.
 	for label in labels:
-		_draw_shield_status(label.unit, label.at, taken)
+		if sim.tap_combat:
+			_draw_attack_status(label.unit, label.at, taken)
+		else:
+			_draw_shield_status(label.unit, label.at, taken)
+
+
+## Sisa jendela serang, atau status di markas. Emas berarti waktunya dari gift.
+func _draw_attack_status(unit: Unit, at: Vector2, taken: Array[Rect2]) -> void:
+	var left := ceili(unit.attack_ticks() * Config.TICK)
+	if unit.state == Unit.State.IN_BASE:
+		if left > 0:
+			_draw_tag("Tunggu giliran", at, 26, Color(1.0, 0.87, 0.4), taken)
+		elif sim.base.size() <= 6:
+			_draw_tag("Di markas", at, 26, Color(0.85, 0.95, 1.0), taken)
+	elif unit.ulti_timer > 0:
+		_draw_tag("KUAH!", at, 34, Color(1.0, 0.65, 0.2), taken)
+	elif unit.state in [Unit.State.DEPLOYING, Unit.State.FIGHTING]:
+		var gift := unit.gift_left > unit.tap_left
+		_draw_tag("%s %d dtk" % ["Gift" if gift else "Serang", left], at, 30, Color(1.0, 0.8, 0.25) if gift else Color(0.6, 1.0, 0.6), taken)
 
 
 ## Nama yang tampil saat ramai: yang bermutasi, naik tingkat, atau berperisai lebih dulu, lalu
@@ -282,7 +330,7 @@ func _crowd_names() -> Dictionary:
 
 ## Kotak kuning di atas prajurit yang pulang. Digambar lebih dulu dan tidak boleh ditimpa nama lain.
 func _draw_retire_tag(unit: Unit, taken: Array[Rect2]) -> void:
-	var text := "%s: ketik \"serang\"!" % unit.display_name
+	var text := ("%s: tap atau \"serang\"!" if sim.tap_combat else "%s: ketik \"serang\"!") % unit.display_name
 	var at := _screen(unit, 2.5)
 	var width := _text_width(text, 30) + 28
 	var box := Rect2(clampf(at.x - width / 2, 10, 1070 - width), at.y - 46, width, 44)
@@ -341,7 +389,15 @@ func _draw_trolls() -> void:
 		if _boss_boxes.has(zombie.id):
 			var box: Rect2 = _boss_boxes[zombie.id]
 			_outlined("Grumblok", Vector2(box.position.x + 6, box.position.y + 34), 36, Color(0.9, 0.75, 1.0), 12)
-			_bar(Rect2(box.position.x + 6, box.end.y - 20, 250, 16), float(zombie.hp) / zombie.max_hp, Color(0.66, 0.36, 0.86))
+			_bar(Rect2(box.position.x + 6, box.end.y - 20, 288, 16), float(zombie.hp) / zombie.max_hp, Color(0.66, 0.36, 0.86))
+
+
+## Tulisan besar di titik hantaman, supaya pukulan troll tidak terlewat.
+func _draw_slams() -> void:
+	for slam in _slams:
+		var at := world.camera.unproject_position(Vector3(slam.pos.x, 0.0, slam.pos.y + 1.6))
+		var pop := minf(1.0, slam.age * 8.0)
+		_text_center("BUUK!", at, int(84 * pop) + 1, Color(1.0, 0.3, 0.2, clampf((SLAM_TIME - slam.age) * 4.0, 0, 1)), 20)
 
 
 func _draw_numbers() -> void:
@@ -412,19 +468,26 @@ func _draw_status() -> void:
 	_bar(Rect2(56, y + 72, 968, 44), ratio, wall_color)
 	_text_center("Tembok %d / %d" % [sim.wall_hp, Config.WALL_HP], Vector2(540, y + 106), 32, Color.WHITE, 8)
 	var enemies := sim.enemies_left()
-	_text("Prajurit %d" % sim.soldiers.size(), Vector2(56, y + 164), 34, INK)
+	var army := "Prajurit %d" % sim.soldiers.size()
+	if sim.tap_combat:
+		army = "Maju %d, markas %d" % [sim.soldiers.size(), sim.base.size()]
+	_text(army, Vector2(56, y + 164), 34, INK)
 	_text_center("Zombie %d" % enemies, Vector2(540, y + 164), 34, INK, 0)
-	_text_right("Antre %d" % (sim.pending.size() + sim.customers.size() + sim.returning.size()), Vector2(1024, y + 164), 34, INK)
+	_text_right("Antre %d" % (sim.pending.size() + sim.customers.size() + (0 if sim.tap_combat else sim.returning.size())), Vector2(1024, y + 164), 34, INK)
 
 	# Tenaga kakek: total like, cadangan damage, dan sisa menuju kredit berikutnya terpisah.
 	var engine := sim.like_engine
 	var resting := sim.grandpas_resting()
-	draw_style_box(_panel_style, Rect2(30, y + 208, 1020, 108 if resting else 62))
+	var hungry := not resting and engine.reserve == 0 and engine.in_flight == 0 \
+			and sim.phase in [GameSim.Phase.UNDER_ATTACK, GameSim.Phase.CRITICAL]
+	draw_style_box(_panel_style, Rect2(30, y + 208, 1020, 108 if resting or hungry else 62))
 	_text("Like %s" % _thousands(engine.accepted_likes), Vector2(56, y + 250), 30, INK)
 	_text_center("Cadangan kakek %s" % _thousands(engine.reserve), Vector2(540, y + 250), 30, INK, 0)
 	_text_right("Kredit baru %d/%d" % [engine.remainder, Config.LIKES_PER_CREDIT], Vector2(1024, y + 250), 30, INK)
 	if resting:
-		_text_center("Kakek istirahat. Like tetap dihitung, tenaga disimpan!", Vector2(540, y + 296), 32, Color(0.7, 0.2, 0.12), 0)
+		_text_center("Jatah kakek gelombang ini habis. Like disimpan!", Vector2(540, y + 296), 32, Color(0.7, 0.2, 0.12), 0)
+	elif hungry:
+		_text_center("Kakek butuh like! 5 like = 1 lemparan", Vector2(540, y + 296), 32, Color(0.7, 0.2, 0.12), 0)
 	if show_fps:
 		_outlined("%d FPS" % Engine.get_frames_per_second(), Vector2(40, y + 366), 30, Color.WHITE, 8)
 
@@ -436,22 +499,36 @@ func _phase_text() -> String:
 	return GameSim.PHASE_NAMES[sim.phase]
 
 
+## Yang bisa maju lagi, mulai dari yang terbaru.
+func _waiting_names() -> Array[String]:
+	var names: Array[String] = []
+	if sim.tap_combat:
+		for unit in sim.base:
+			if unit.attack_ticks() == 0:
+				names.append(unit.display_name)
+	else:
+		for entry: Dictionary in sim.resting.values():
+			names.append(entry.name)
+	names.reverse()
+	return names
+
+
 func _draw_feed() -> void:
 	var y := FEED_TOP
 	var open := sim.is_village_open()
-	var resting := open and not sim.resting.is_empty()
+	var waiting := _waiting_names()
+	var resting := open and not waiting.is_empty()
 	draw_style_box(_notice_style if resting else _panel_style, Rect2(30, y, 1020, 140))
 	if resting:
 		# Tetap tampil selama ada yang istirahat, karena kabar biasa cepat tergeser saat ramai.
-		_text_center("Istirahat? Ketik \"serang\"   |   Baru? Tulis \"bakso\"", Vector2(540, y + 44), 38, INK, 0)
-		var names: Array[String] = []
-		for id in sim.resting.keys().slice(-3):
-			names.push_front(sim.resting[id].name)
-		var more := sim.resting.size() - names.size()
-		_text_center("Istirahat: " + ", ".join(names) + (" dan %d lainnya" % more if more > 0 else ""),
+		_text_center("Punya prajurit? Tap atau \"serang\"  |  Baru? \"bakso\"" if sim.tap_combat
+				else "Istirahat? Ketik \"serang\"   |   Baru? Tulis \"bakso\"", Vector2(540, y + 44), 36 if sim.tap_combat else 38, INK, 0)
+		var names := waiting.slice(0, 3)
+		var more := waiting.size() - names.size()
+		_text_center(("Di markas: " if sim.tap_combat else "Istirahat: ") + ", ".join(names) + (" dan %d lainnya" % more if more > 0 else ""),
 				Vector2(540, y + 84), 30, Color(0.5, 0.2, 0.08), 0)
 	else:
-		var hint := "Tulis \"bakso\" untuk ikut, tap layar untuk bantu kakek"
+		var hint := "Tulis \"bakso\" untuk ikut, tap layar untuk %s" % ("menyerang" if sim.tap_combat else "bantu kakek")
 		if not open:
 			hint = "Tulis \"bakso\", pesananmu dilayani saat warung buka"
 		_text_center(hint, Vector2(540, y + 44), 34, INK, 0)
