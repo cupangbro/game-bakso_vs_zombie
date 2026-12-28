@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 - Implementasikan paket GDD §4A di simulator: jendela serang tap, markas, gift sintetis, dan Semburan Kuah. Angka ulti masih usulan: 200 damage, jeda 8 detik, batas 25% HP gelombang.
+- Mode gift "visual saja" dan "mati" langsung menghentikan waktu serang dan ulti dari gift yang sudah berjalan.
 - Rapikan gerakan prajurit: kerumunan tidak lagi melompat atau menumpuk di gerbang dan markas, nama tidak berkedip, dan hanya delapan prajurit yang berdiri di markas.
 - Sebar lemparan Duo Kakek sepanjang gelombang (biasanya 25 damage per lemparan), tanpa mengubah batas 15% per gelombang dan 50 per lemparan. Layar menjelaskan saat mereka butuh like atau jatahnya habis.
 - Perbaiki Giant Troll yang tidak pernah memukul saat pasukan besar. Ia kini memukul begitu dihadang, dan pukulan yang sudah diangkat tetap mendarat.

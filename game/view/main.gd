@@ -111,6 +111,7 @@ func _use_store(new_store: ProgressStore) -> void:
 func _exit_tree() -> void:
 	if store != null:
 		store.save_now(sim.snapshot())
+	sim.dispose()
 
 
 func _show_host() -> void:
@@ -137,6 +138,8 @@ func _new_session() -> void:
 	for node in [world, hud]:
 		if node != null:
 			(node as Node).queue_free()
+	if sim != null:
+		sim.dispose()
 	sim = GameSim.new(randi())
 	sim.tap_combat = not _args.has("otomatis") and _args.get("scenario", "") not in AUTO_FIGHT
 	source = Simulator.new()

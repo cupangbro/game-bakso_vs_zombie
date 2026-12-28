@@ -43,7 +43,11 @@ var fx: Array[Dictionary] = []
 ## Hanya untuk uji performa: gelombang tidak berjalan.
 var waves_enabled := true
 ## Kontrol host. GIFT_VISUAL_ONLY saat true, GIFT_OFF saat false.
-var gift_enabled := true
+var gift_enabled := true:
+	set(value):
+		gift_enabled = value
+		if not value:
+			gift_combat = false
 ## False saat host menghentikan siaran: event baru ditolak dan tidak dihitung.
 var accepting := true
 ## Profil dasar per ID pemain selama sesi: {name, xp, bowls, waves, seen}. Tidak hilang saat gugur atau runtuh.
@@ -57,7 +61,12 @@ var returning: Array[Dictionary] = []
 ## Aturan GDD §4A: prajurit hanya maju selama jendela serangnya aktif. False: bertempur sendiri.
 var tap_combat := false
 ## Gift memberi jendela serang dan ulti. Default produksi tetap GIFT_VISUAL_ONLY.
-var gift_combat := false
+## Mematikannya langsung menghentikan efek yang sudah berjalan, sesuai mode yang dilihat host.
+var gift_combat := false:
+	set(value):
+		if gift_combat and not value:
+			_clear_gift_powers()
+		gift_combat = value
 ## Prajurit yang menunggu di markas, dengan HP dan tingkat yang sama.
 var base: Array[Unit] = []
 ## Sumbangan damage per pemain pada gelombang ini: {name, melee, ulti}.
@@ -205,6 +214,22 @@ func _activate(user_id: String, ticks: int, from_gift := false) -> bool:
 	if idle:
 		_emit("attack", {"unit": unit, "name": unit.display_name, "seconds": roundi(ticks * Config.TICK), "gift": from_gift})
 	return true
+
+
+## Waktu dan ulti dari gift hilang, termasuk yang sedang diisi. Waktu dari tap tetap.
+func _clear_gift_powers() -> void:
+	for unit in soldiers + base:
+		unit.gift_left = 0
+		unit.ulti_pending = 0
+		unit.ulti_timer = 0
+	returning = returning.filter(func(entry: Dictionary) -> bool:
+		return not entry.has("unit") or (entry.unit as Unit).attack_ticks() > 0)
+
+
+## Prajurit dan zombie saling merujuk sebagai sasaran; dilepas supaya memorinya bebas.
+func dispose() -> void:
+	for unit in soldiers + zombies + base + customers:
+		unit.target = null
 
 
 func _is_returning(user_id: String) -> bool:
