@@ -1,5 +1,9 @@
 # Changelog
 
+## Belum dirilis
+- Rian menyetujui eksperimen simulator untuk serangan 8 detik dari tap atau `serang`. Saat timer habis, prajurit kembali ke markas dan bisa maju lagi sebagai avatar yang sama.
+- Tetapkan gift sintetis 10/20/30 detik dan ulti Semburan Kuah untuk Donat ke atas. Catat checklist uji terpadu di GDD §24.
+
 ## P2 bagian pertama di simulator — 28 Desember 2026
 - Simpan progres antarsesi: tingkat dan XP penonton, gelombang, HP tembok, rekor, cadangan kakek, dan daftar blokir. Penyimpanan tahan mati mendadak. Tampilan gift tidak disimpan.
 - Tambah kualitas gambar otomatis yang tidak memengaruhi hasil tempur.

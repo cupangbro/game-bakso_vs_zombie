@@ -58,9 +58,9 @@ Membangun game interaktif untuk TikTok LIVE yang mampu membuat penonton menjadi 
 2. Sistem mengambil identitas stabil dari event yang sah dan menampilkan username yang telah difilter di atas karakter (bukan data pribadi tambahan).
 3. Karakter muncul di pintu kampung, berjalan menuju warung, antre, memesan, menerima mangkuk, duduk/makan atau makan di area yang ditentukan.
 4. Setelah makan, muncul animasi energi dan mutasi sesuai jenis bakso.
-5. Karakter otomatis bergerak menuju medan pertahanan, memilih sasaran, menyerang, menerima damage, dan dapat kalah.
+5. Pada eksperimen simulator, input tap atau perintah `serang` mengaktifkan serangan otomatis prajurit selama 8 detik. Saat waktu habis, prajurit berhenti menyerang dan kembali ke markas. Lihat §4A.
 6. Penonton yang sama tidak membuat banyak avatar aktif. Komentar berikutnya dapat memesan lagi atau menjalankan perintah sesuai state. Jika gugur, ia bisa bergabung kembali secara gratis dengan cooldown yang wajar.
-7. Gift dari penonton yang telah menjadi prajurit dapat memicu kembali ke gerobak, makan bakso baru, dan berevolusi, tanpa membuat avatar duplikat. Jika belum memiliki avatar, masukkan ke antrean bergabung. Upgrades jangan menurunkan tier tanpa persetujuan aturan game.
+7. Simulator menguji serangan otomatis dari gift dan ulti Semburan Kuah sesuai §4A. Rancangan evolusi dari gift pada §5 mengikuti gerbang verifikasi tersendiri sebelum penggunaan LIVE.
 8. XP, riwayat kunjungan dan prestasi dapat tersimpan; level serta status tempur sesi ditentukan aturan rebirth.
 
 **State machine yang diusulkan:** OUTSIDE → QUEUED → ORDERING → EATING → MUTATING → DEPLOYING → FIGHTING → DEFEATED/RETURNING. Tambahkan EVACUATED saat kampung kalah. State hanya boleh diubah melalui transisi valid; gift atau komentar ketika animasi berjalan masuk antrean internal, bukan menyebabkan state rusak.
@@ -78,6 +78,17 @@ Membangun game interaktif untuk TikTok LIVE yang mampu membuat penonton menjadi 
 | repair / heal / evakuasi | Aksi pertahanan atau keselamatan sesuai state |
 
 Rekomendasi: cukup satu perintah bergabung untuk peluncuran. Tambahkan fitur lain setelah loop utama terbukti menarik. Hindari perintah berulang untuk mengejar angka komentar.
+
+### 4A. Aktivasi serangan dari tap dan gift di simulator
+
+Rian menyetujui aturan ini untuk satu paket playtest lokal. Avatar yang selesai bermutasi menunggu perintah di markas. Pertahankan satu avatar per pengguna dan aturan kapasitas lapangan.
+
+- **Tap atau `serang`.** Saat game menerima like sah dengan ID pemain yang punya prajurit, aktifkan jendela serang **8 detik** untuk prajurit itu. Perintah chat `serang` mengaktifkan jendela yang sama secara gratis. Prajurit maju, memilih zombie, dan menyerang otomatis dengan interval serang sesuai tingkatnya. Tap baru menyegarkan timer ke 8 detik. Satu event like yang berisi banyak tap memberi satu penyegaran waktu. Hitung progres perisai dan cadangan Duo Kakek dari like sah sesuai §6. Deduplikasi event sebelum memproses ketiga efek.
+- **Berhenti dan maju kembali.** Jika waktu tap dan gift sama-sama habis, prajurit berhenti memulai serangan baru dan kembali ke markas. Tandai statusnya sedang pulang atau istirahat. Tap atau `serang` saat pulang membuat prajurit yang sama berbalik. Setelah tiba di markas, input yang sama membuatnya maju lagi sesuai antrean kapasitas. Pertahankan HP dan tingkat avatar dalam siklus ini agar pulang-pergi tidak menjadi cara memulihkan HP instan.
+- **Gift sintetis.** Untuk uji pertama, gift di bawah Donat memberi **10 detik**, Donat **20 detik**, dan gift di atas Donat **30 detik** serangan otomatis untuk avatar pengirim. Kelompokkan gift berdasarkan katalog sintetis yang dapat dikonfigurasi. Timer gift berjalan terpisah dari timer tap. Gift baru memakai nilai yang lebih besar antara sisa timer gift dan durasi gift baru. Satu combo gift menghasilkan satu aktivasi setelah deduplikasi. Gunakan avatar yang sudah dimiliki pemain untuk skenario ini.
+- **Semburan Kuah.** Donat ke atas sekaligus memicu satu ulti asli. Prajurit mengumpulkan energi, lalu menembakkan gelombang kuah berpijar ke jalur zombie. Gunakan satu anggaran damage per ulti untuk semua target, termasuk Grumblok. Pada simulator, uji batas damage dan jeda antar-ulti sebagai angka balancing sementara. Ulangi gift berturut-turut di area yang sama untuk memastikan ulti tetap terbaca dan pertarungan gratis tetap layak.
+- **Status dan batas sesi.** Tampilkan konfirmasi saat prajurit maju, timer serang yang terbaca di 9:16, dan status saat kembali. Hapus aktivasi tempur saat gugur, kampung runtuh atau sesi baru dimulai. Jeda host membekukan timer bersama simulasi. Like yang tidak memiliki ID pemain tetap dapat masuk perhitungan komunitas sesuai §6.
+- **Integrasi LIVE.** Jalankan tap, gift dan ulti dengan event sintetis. Pertahankan `GIFT_VISUAL_ONLY` atau `GIFT_OFF` untuk produksi sampai atribusi ID, katalog gift yang berlaku, dan kelayakan like-to-damage serta gift-to-combat lolos gerbang §14A.
 
 ## 5. Sistem bakso, gift, dan mutasi — balancing v0.2
 
@@ -456,6 +467,7 @@ Dibuat 28 Desember 2026 di `game/`. Angkanya usulan dan bisa diubah di `game/cor
 - **Kesulitan otomatis.** Memakai ambang §8 pada rata-rata tiga gelombang terakhir. Yang naik adalah jumlah zombie, jumlah troll dan kerapatan datangnya, paling tinggi 300%. HP tiap musuh tetap. Kesulitan tidak turun saat penonton pergi dan kembali ke 100% setelah kampung runtuh.
 - **Bergantian (disetujui Rian 28 Desember 2026).** Saat lapangan penuh dan masih ada yang menunggu, prajurit yang paling lama bertempur istirahat. Penontonnya diberi pemberitahuan dan dapat mengetik "serang" untuk menyerang lagi. Lama bertempur minimal 45 detik masih usulan.
 - **Narator.** Kalimat template dan komentar yang lolos saringan dibacakan dengan Fish Audio bila diatur, atau suara Indonesia bawaan sistem. Urutannya peringatan, terima kasih gift, cerita, lalu pesanan dan komentar. Pesanan yang ramai digabung menjadi satu kalimat.
+- **Eksperimen kontrol penonton.** Uji tap, kembali ke markas, gift dan Semburan Kuah sesuai §4A sebagai satu paket. Atur agar kontrol simulator mudah memilih dua pemain dan setiap kategori gift.
 - **Panel host.** Jendela terpisah berisi stop darurat, jeda, bisu, baca komentar, gift visual atau mati (`GIFT_VISUAL_ONLY` atau `GIFT_OFF`), sesi baru, dan blokir penonton. Peran host tidak berubah.
 
 ### P2 bagian pertama di simulator lokal
@@ -670,6 +682,13 @@ Skala horizontal untuk pekerjaan terpisah; skala vertikal untuk bottleneck satu 
 - [ ] Uji lemparan parsial §6 dengan jatah 10 dan cadangan 25. Cocokkan angka di layar dengan damage aktual dan saldo.
 - [ ] Tembok pulih bertahap hanya setelah 5 detik tanpa serangan, berhenti saat diserang, dan tidak pulih setelah runtuh.
 - [ ] Simulasi penonton turun dari 100 ke 0: kampung dapat runtuh, tukang bakso menunggu sampai tidak ada zombie, lalu permainan kembali ke level 1 tanpa bantuan operator.
+
+### Eksperimen tap, gift dan ulti di simulator
+
+- [ ] Pakai pemain A dan B. Hanya A yang tap atau mengetik `serang`. Ukur jendela serang 8 detik, verifikasi B tetap di markas, lalu tukar peran. Uji tap yang menyegarkan timer, event duplikat, batch like, dan jeda host.
+- [ ] Biarkan timer habis dan periksa bahwa avatar berhenti menyerang. Coba input saat ia masih pulang dan setelah ia tiba. Periksa ID, HP, tingkat dan giliran masuk saat lapangan penuh.
+- [ ] Uji gift di bawah Donat, Donat dan di atas Donat dengan durasi 10, 20 dan 30 detik tanpa tap. Periksa bahwa Donat dan gift di atasnya menembakkan satu Semburan Kuah. Uji gift ganda, combo, gift beruntun, pertemuan dengan Grumblok dan reset.
+- [ ] Mainkan gelombang dengan dua pemain aktif tanpa gift, lalu ulangi dengan gift sintetis. Catat kontribusi tempur masing-masing, hasil gelombang dan keterbacaan konfirmasi di 9:16. Jalankan suite lengkap, sertakan hasil simulator dan commit akhir untuk satu review.
 
 ### Setelah P0
 
