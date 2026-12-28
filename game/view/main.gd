@@ -256,6 +256,8 @@ func _simulate_audience() -> void:
 
 ## 10.000 identitas yang ramai sekaligus: pesan, komentar, like, dan sesekali gift.
 func _simulate_crowd() -> void:
+	if randf() < 0.04: # kira-kira satu orang tiap 2,5 detik
+		_resting_viewers_attack(1)
 	for i in CROWD_EVENTS_PER_TICK:
 		var person := source.viewer(randi_range(1, CROWD_VIEWERS))
 		var roll := randf()
@@ -267,6 +269,11 @@ func _simulate_crowd() -> void:
 			sim.submit_event(source.like(person, randi_range(1, 15)))
 		else:
 			sim.submit_event(source.gift(person))
+
+
+func _resting_viewers_attack(count: int) -> void:
+	for user_id: String in sim.resting.keys().slice(0, count):
+		sim.submit_event(source.chat(source.viewer(int(user_id.trim_prefix("sim-user-"))), "serang"))
 
 
 func _route_fx() -> void:
@@ -306,6 +313,7 @@ func _narrate(item: Dictionary) -> void:
 		"comment": narrator.comment(item.user_id, item.name, item.text)
 		"gift": narrator.gift(item.user_id, item.name)
 		"evolve": narrator.story("%s berevolusi menjadi %s!" % [item.name, Config.TIERS[item.tier - 1].name], item.user_id)
+		"retire": narrator.rest(item.user_id, item.name)
 		"troll": narrator.alert("Giant Troll mendekati kampung! Pasukan bersiap!")
 		"wave_won": narrator.story("Gelombang %d menang!%s" % [item.wave, " Zombie berikutnya lebih banyak." if item.harder else ""])
 		"phase":
@@ -387,6 +395,8 @@ func _on_action(action: String) -> void:
 		"again":
 			for number in range(1, source.viewer_count() + 1):
 				sim.submit_event(source.chat(source.viewer(number)))
+		"attack":
+			_resting_viewers_attack(sim.resting.size())
 		"auto":
 			_auto = not _auto
 		"crowd":

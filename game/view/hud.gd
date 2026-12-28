@@ -60,6 +60,10 @@ func handle_fx(item: Dictionary) -> void:
 			_add_feed("%s dapat perisai 3 detik!" % item.name)
 		"notice":
 			_add_feed(item.text)
+		"retire":
+			_add_feed("%s istirahat, ketik \"serang\" untuk maju lagi" % item.name)
+		"returned":
+			_add_feed("%s maju lagi!" % item.name)
 		"soldier_down":
 			_add_feed("%s gugur, bisa pesan lagi" % item.name)
 		"troll":
@@ -182,6 +186,8 @@ func _draw_units() -> void:
 			return a.gift_timer > 0.0
 		if (sim.shield_ticks_left(a) > 0) != (sim.shield_ticks_left(b) > 0):
 			return sim.shield_ticks_left(a) > 0
+		if (a.state == Unit.State.RETIRING) != (b.state == Unit.State.RETIRING):
+			return a.state == Unit.State.RETIRING
 		return a.pos.y > b.pos.y)
 	for unit in people:
 		if unit.is_soldier() and unit.hp < unit.max_hp:
@@ -212,6 +218,8 @@ func _draw_units() -> void:
 			_outlined(unit.display_name, Vector2(rect.position.x + 5, at.y - 9), 30, color, 9)
 			if shielded:
 				_draw_shield_status(unit, Vector2(at.x, rect.position.y), taken)
+			elif unit.state == Unit.State.RETIRING:
+				_draw_tag("Ketik \"serang\"!", Vector2(at.x, rect.position.y), 26, Color(1.0, 0.9, 0.35), taken)
 			elif unit.state == Unit.State.FIGHTING:
 				labels.append({"unit": unit, "at": Vector2(at.x, rect.position.y)})
 	# Progres dan jeda setelah semua nama, supaya tidak menghalangi nama orang lain.
@@ -232,6 +240,10 @@ func _draw_shield_status(unit: Unit, at: Vector2, taken: Array[Rect2]) -> void:
 	elif cooldown > 0:
 		text = "Jeda %d dtk" % ceili(cooldown * Config.TICK)
 		color = Color(0.8, 0.8, 0.8)
+	_draw_tag(text, at, font_size, color, taken)
+
+
+func _draw_tag(text: String, at: Vector2, font_size: int, color: Color, taken: Array[Rect2]) -> void:
 	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var rect := Rect2(at.x - width / 2 - 3, at.y - font_size, width + 6, font_size)
 	for other in taken:
@@ -320,7 +332,7 @@ func _draw_status() -> void:
 	var enemies := sim.enemies_left()
 	_text("Prajurit %d" % sim.soldiers.size(), Vector2(56, y + 164), 34, INK)
 	_text_center("Zombie %d" % enemies, Vector2(540, y + 164), 34, INK, 0)
-	_text_right("Antre %d" % (sim.pending.size() + sim.customers.size()), Vector2(1024, y + 164), 34, INK)
+	_text_right("Antre %d" % (sim.pending.size() + sim.customers.size() + sim.returning.size()), Vector2(1024, y + 164), 34, INK)
 
 	# Tenaga kakek: total like, cadangan damage, dan sisa menuju kredit berikutnya terpisah.
 	var engine := sim.like_engine
@@ -344,6 +356,8 @@ func _phase_text() -> String:
 
 func _draw_feed() -> void:
 	var y := SAFE_BOTTOM
+	if sim.is_village_open() and not sim.resting.is_empty():
+		_draw_resting_notice(y + 152)
 	draw_style_box(_panel(), Rect2(30, y, 1020, 144))
 	var hint := "Tulis \"bakso\" untuk ikut, tap layar untuk bantu kakek"
 	if not sim.is_village_open():
@@ -353,6 +367,19 @@ func _draw_feed() -> void:
 	for i in mini(2, _feed.size()):
 		var color := Color(0.62, 0.25, 0.1, clampf(6.0 - _feed[i].age, 0, 1))
 		_text_center(_feed[i].text, Vector2(540, y + 88 + i * 40), 32, color, 0)
+
+
+## Pemberitahuan tetap selama ada yang istirahat, karena kabar biasa cepat tergeser saat ramai.
+func _draw_resting_notice(y: float) -> void:
+	var names: Array[String] = []
+	for entry in sim.resting.values().slice(-3):
+		names.push_front(entry.name)
+	var more := sim.resting.size() - names.size()
+	var box := _panel()
+	box.bg_color = Color(1.0, 0.83, 0.3, 0.96)
+	draw_style_box(box, Rect2(30, y, 1020, 104))
+	_text_center("Istirahat? Ketik \"serang\" untuk maju lagi!", Vector2(540, y + 44), 38, INK, 0)
+	_text_center(", ".join(names) + (" dan %d lainnya" % more if more > 0 else ""), Vector2(540, y + 86), 30, Color(0.5, 0.2, 0.08), 0)
 
 
 func _screen(unit: Unit, height: float) -> Vector2:

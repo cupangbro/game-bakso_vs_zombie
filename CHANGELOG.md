@@ -10,6 +10,7 @@
 - Tambah [riset sambungan TikTok LIVE](docs/research/tiktok-live.md). Belum ada akun atau konektor yang disambungkan.
 - Tambah skenario `10k` untuk melihat 10.000 penonton tiruan.
 - Perbaiki gelombang yang macet: zombie yang menggigit di luar batas kejar kini bisa diserang prajurit dan Duo Kakek.
+- Atas keputusan Rian: saat lapangan penuh, prajurit terlama istirahat dan digantikan yang antre. Penontonnya diberi tahu untuk mengetik "serang" agar maju lagi.
 - Angka P1 masih usulan dan menunggu playtest Rian.
 
 ## Karakter mengikuti konsep A — 28 Desember 2026

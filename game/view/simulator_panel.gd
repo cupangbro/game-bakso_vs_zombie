@@ -7,7 +7,7 @@ const ACTIONS := [
 	["join1", "+1 penonton"], ["join10", "+10 penonton"], ["join100", "+100 penonton"],
 	["like5", "5 like"], ["like100", "100 like"], ["like100k", "100.000 like"],
 	["likeA1", "Akbar 1 like"], ["likeA19", "Akbar 19 like"], ["likeB20", "Sari 20 like"],
-	["comment", "Komentar biasa"], ["badcomment", "Komentar kotor"], ["gift", "Gift (visual)"], ["again", "Semua pesan lagi"], ["auto", "Penonton otomatis"], ["crowd", "10.000 penonton"],
+	["comment", "Komentar biasa"], ["badcomment", "Komentar kotor"], ["gift", "Gift (visual)"], ["again", "Semua pesan lagi"], ["attack", "Ketik \"serang\""], ["auto", "Penonton otomatis"], ["crowd", "10.000 penonton"],
 	["wave", "Mulai gelombang"], ["heavy", "Ke gelombang berat"], ["breach", "Runtuhkan tembok"],
 	["troll", "Panggil troll"], ["pause", "Jeda / lanjut"], ["speed", "Kecepatan 1x/4x"], ["reset", "Sesi baru"],
 ]

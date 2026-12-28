@@ -91,5 +91,6 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 - Perisai personal hanya untuk simulator. Atribusi like per ID dari TikTok belum diverifikasi (GDD §14A).
 - Model 3D disusun dari bentuk dasar mengikuti gambar di `docs/concepts/`. Prajurit, pelanggan dan zombie mengikuti uraian GDD §18 karena gambarnya belum ada. Rumah kampung juga belum punya gambar acuan. Tulang dan animasi lengkap belum ada. Suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
 - Saringan nama dan komentar memakai daftar kata pendek. Kata baru, bahasa daerah dan sindiran bisa lolos, jadi host harus siap menekan bisu dan blokir.
+- Saat lapangan penuh (100 prajurit) dan ada yang menunggu, prajurit yang sudah bertempur minimal 45 detik pulang, mulai dari yang paling lama. Penontonnya mengetik "serang" untuk maju lagi tanpa makan dari awal, bergiliran dengan pelanggan baru. HP-nya kembali penuh dan tingkatnya tetap. Pemberitahuan tampil di layar dan dibacakan narator; balasan pribadi ke penonton butuh sambungan LIVE.
 - Kelompok 10 sampai 20 penonton biasanya kalah di gelombang 4 (berat) dan tidak pernah memenangkannya di laporan keseimbangan.
 - Saat 30 lawan 30, sebagian nama disembunyikan agar tidak bertumpuk.

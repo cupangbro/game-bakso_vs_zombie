@@ -49,6 +49,10 @@ var accepting := true
 ## Profil dasar per ID pemain selama sesi: {name, xp, bowls, waves}. Tidak hilang saat gugur atau runtuh.
 var profiles := {}
 var blocked_users := {}
+## Prajurit yang digantikan: ID pemain -> {name, gift_look}. Mengetik "serang" memajukannya lagi.
+var resting := {}
+## Sudah mengetik "serang", menunggu tempat di lapangan.
+var returning: Array[Dictionary] = []
 
 var _next_id := 1
 var _spawn_timer := 0.0
@@ -67,6 +71,7 @@ var _cooldowns := {}
 ## ID pemain -> tick saat perisai boleh diisi lagi. Tetap berjalan setelah avatar gugur.
 var _shield_ready := {}
 var _wave_fighters := {}
+var _served_returning := false
 var _wave_time_budget := 0.0
 var _wave_started := 0.0
 var _wave_wall_loss := 0
@@ -80,7 +85,7 @@ func _init(random_seed := 1) -> void:
 
 ## Event: {id, type: "chat"|"like"|"gift", user_id, name, text, count}
 ## Mengembalikan status: accepted, duplicate, invalid, ignored, active, cooldown, full,
-## closed (siaran dihentikan host), blocked (penonton diblokir host).
+## no_soldier ("serang" tanpa prajurit), closed (siaran dihentikan host), blocked (penonton diblokir host).
 func submit_event(event: Dictionary) -> String:
 	if not accepting:
 		return "closed"
@@ -108,6 +113,11 @@ func submit_event(event: Dictionary) -> String:
 		"gift":
 			return _on_gift(user_id, safe_name) if gift_enabled else "ignored"
 	var text := str(event.get("text", ""))
+	var words := text.strip_edges().to_lower().rstrip("!. ").split(" ", false)
+	if not words.is_empty() and words[0] == "serang":
+		var status := _on_attack(user_id, safe_name, words.size() == 1)
+		if status != "ignored":
+			return status
 	if not text.strip_edges().to_lower().begins_with("bakso"):
 		var safe_text := NameFilter.clean_comment(text)
 		if safe_text != "":
@@ -126,8 +136,39 @@ func _remember_event(event_id: String) -> void:
 	_seen_head = (_seen_head + 1) % Config.MAX_REMEMBERED_EVENTS
 
 
+## "serang" memajukan lagi prajurit yang sedang istirahat, tanpa antre dan makan dari awal.
+func _on_attack(user_id: String, safe_name: String, only_command: bool) -> String:
+	var unit := _user_units.get(user_id) as Unit
+	if unit != null and unit.state == Unit.State.RETIRING and not unit.wants_back:
+		unit.wants_back = true
+		_emit("notice", {"text": "%s siap maju lagi!" % safe_name})
+		return "accepted"
+	if unit != null or _pending_users.has(user_id) or _is_returning(user_id):
+		return "active"
+	if resting.has(user_id):
+		return _return_to_fight(user_id, false)
+	if only_command:
+		_emit("notice", {"text": "%s, tulis \"bakso\" dulu untuk ikut" % safe_name})
+		return "no_soldier"
+	return "ignored" # kalimat seperti "serang trollnya!" dari yang belum ikut adalah komentar
+
+
+func _is_returning(user_id: String) -> bool:
+	return returning.any(func(entry: Dictionary) -> bool: return entry.user_id == user_id)
+
+
+func _return_to_fight(user_id: String, gift_look: bool) -> String:
+	var entry: Dictionary = resting[user_id]
+	resting.erase(user_id)
+	returning.append({"user_id": user_id, "name": entry.name, "gift_look": entry.gift_look or gift_look})
+	_emit("notice", {"text": "%s siap maju lagi!" % entry.name})
+	return "accepted"
+
+
 func _join(user_id: String, safe_name: String, gift_look: bool) -> String:
-	if _user_units.has(user_id) or _pending_users.has(user_id):
+	if resting.has(user_id):
+		return _return_to_fight(user_id, gift_look)
+	if _user_units.has(user_id) or _pending_users.has(user_id) or _is_returning(user_id):
 		return "active"
 	if _cooldowns.get(user_id, 0.0) > time:
 		_emit("notice", {"text": "%s bisa pesan lagi dalam %d dtk" % [safe_name, ceili(_cooldowns[user_id] - time)]})
@@ -153,7 +194,7 @@ func _on_gift(user_id: String, safe_name: String) -> String:
 			unit.gift_timer = Config.MUTATE_TIME
 			_emit("gift_mutate", {"unit": unit, "pos": unit.pos})
 		return "accepted"
-	for entry in pending:
+	for entry in pending + returning:
 		if entry.user_id == user_id:
 			entry.gift_look = true
 			return "accepted"
@@ -233,6 +274,8 @@ func block_user(user_id: String) -> void:
 		profiles[user_id].name = safe_name
 	pending = pending.filter(func(entry: Dictionary) -> bool: return entry.user_id != user_id)
 	_pending_users.erase(user_id)
+	resting.erase(user_id)
+	returning = returning.filter(func(entry: Dictionary) -> bool: return entry.user_id != user_id)
 
 
 func unblock_user(user_id: String) -> void:
@@ -296,6 +339,7 @@ func tick() -> void:
 				_finish_rebuild()
 	if is_village_open():
 		_admit_customers(dt)
+		_rotate_soldiers()
 		_update_customers(dt)
 		_update_soldiers(dt)
 	_update_zombies(dt)
@@ -410,6 +454,7 @@ func add_test_soldier(user_id: String, display_name: String, at: Vector2, tier :
 	soldier.user_id = user_id
 	soldier.display_name = display_name
 	soldier.state = Unit.State.FIGHTING
+	soldier.fighting_since = time
 	_profile(user_id, display_name).xp = Config.TIERS[tier - 1].xp
 	_set_tier(soldier, tier)
 	_user_units[user_id] = soldier
@@ -458,6 +503,73 @@ func table_position(slot: int) -> Vector2:
 	return Vector2(-3.4 + slot * 1.7, Config.CART.y + 1.5)
 
 
+## Saat lapangan penuh dan ada yang menunggu, prajurit yang paling lama bertempur pulang dulu.
+func _rotate_soldiers() -> void:
+	var waiting := returning.size()
+	var eating := 0
+	for unit in customers:
+		if unit.slot >= 0:
+			eating += 1
+		else:
+			waiting += 1
+	var room := Config.MAX_SOLDIERS - soldiers.size() - eating
+	# Yang kembali dan yang baru masuk bergiliran, supaya pelanggan baru tidak tersisih.
+	var newcomer_ready := eating < Config.SERVING_SLOTS and customers.any(
+			func(unit: Unit) -> bool: return unit.slot < 0 and unit.state == Unit.State.QUEUED)
+	if room > 0 and not returning.is_empty() and not (_served_returning and newcomer_ready):
+		_served_returning = true
+		_deploy_returning(returning.pop_front())
+		return
+	if room > 0 or waiting == 0:
+		return
+	var retiring := 0
+	var oldest: Unit = null
+	for unit in soldiers:
+		if unit.state == Unit.State.RETIRING:
+			retiring += 1
+		elif unit.state == Unit.State.FIGHTING and unit.gift_timer <= 0.0 and unit.evolve_timer <= 0.0 \
+				and shield_ticks_left(unit) == 0 and time - unit.fighting_since >= Config.MIN_DUTY_TIME \
+				and (oldest == null or unit.fighting_since < oldest.fighting_since):
+			oldest = unit
+	if oldest == null or retiring >= mini(waiting, Config.MAX_RETIRING):
+		return
+	_release_target(oldest)
+	oldest.state = Unit.State.RETIRING
+	oldest.shield_likes = 0
+	_emit("retire", {"unit": oldest, "user_id": oldest.user_id, "name": oldest.display_name})
+
+
+func _deploy_returning(entry: Dictionary) -> void:
+	var side := 1.0 if _next_id % 2 == 0 else -1.0
+	var unit := _new_unit(Vector2(Config.HOME.x * side, Config.HOME.y), Config.SOLDIER_HP)
+	unit.user_id = entry.user_id
+	unit.display_name = entry.name
+	unit.gift_look = entry.gift_look
+	unit.state = Unit.State.DEPLOYING
+	_set_tier(unit, tier_of(unit.user_id))
+	_user_units[unit.user_id] = unit
+	soldiers.append(unit)
+	_emit("returned", {"name": unit.display_name})
+
+
+func _walk_home(unit: Unit, dt: float) -> bool:
+	if not unit.past_gate:
+		unit.past_gate = _move(unit, Config.GATE + Vector2(0.0, -0.8), Config.RETIRE_SPEED, dt)
+		return false
+	var side := 1.0 if unit.id % 2 == 0 else -1.0
+	return _move(unit, Vector2(Config.HOME.x * side, Config.HOME.y), Config.RETIRE_SPEED, dt)
+
+
+func _finish_retiring(unit: Unit) -> void:
+	soldiers.erase(unit)
+	_user_units.erase(unit.user_id)
+	if blocked_users.has(unit.user_id):
+		return
+	resting[unit.user_id] = {"name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0}
+	if unit.wants_back:
+		_return_to_fight(unit.user_id, false)
+
+
 func _update_customers(dt: float) -> void:
 	var used := {}
 	for unit in customers:
@@ -475,6 +587,7 @@ func _update_customers(dt: float) -> void:
 						unit.slot = slot
 						break
 				used[unit.slot] = true
+				_served_returning = false
 				room -= 1
 				unit.state = Unit.State.ORDERING
 				unit.timer = Config.ORDER_TIME
@@ -506,6 +619,7 @@ func _update_customers(dt: float) -> void:
 
 
 func _update_soldiers(dt: float) -> void:
+	var home: Array[Unit] = []
 	for unit in soldiers:
 		match unit.state:
 			Unit.State.MUTATING:
@@ -519,8 +633,14 @@ func _update_soldiers(dt: float) -> void:
 				var goal := via if unit.pos.y > via.y + 0.1 else Config.GATE + Vector2(0.0, -0.8)
 				if _move(unit, goal, Config.SOLDIER_SPEED, dt) and goal != via:
 					unit.state = Unit.State.FIGHTING
+					unit.fighting_since = time
 			Unit.State.FIGHTING:
 				_fight(unit, dt)
+			Unit.State.RETIRING:
+				if _walk_home(unit, dt):
+					home.append(unit)
+	for unit in home:
+		_finish_retiring(unit)
 	_separate(soldiers, dt)
 	_separate(zombies, dt)
 	# Barisan tidak pernah melewati batas kejar, supaya tidak hilang di balik panel atas.
@@ -842,15 +962,20 @@ func _collapse() -> void:
 	_wave_fighters.clear()
 	difficulty.reset()
 	# Pelanggan yang belum bertempur kembali ke depan antrean, urutannya tetap.
-	var returning: Array[Dictionary] = []
+	var back_to_queue: Array[Dictionary] = []
 	for unit in customers:
 		_user_units.erase(unit.user_id)
 		if blocked_users.has(unit.user_id):
 			continue
 		_pending_users[unit.user_id] = true
-		returning.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0})
+		back_to_queue.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0})
 	customers.clear()
-	pending = returning + pending
+	# Yang menunggu maju ikut antre; semua orang mulai lagi dari pesan bakso.
+	for entry in returning:
+		_pending_users[entry.user_id] = true
+	pending = back_to_queue + pending + returning
+	returning = []
+	resting.clear()
 	_cooldowns.clear()
 	_shield_ready.clear()
 	_set_phase(Phase.COLLAPSED)

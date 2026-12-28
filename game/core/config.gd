@@ -60,6 +60,12 @@ const XP_WIN := 10
 const XP_TROLL := 20 # ikut memukul troll yang kalah
 const EVOLVE_TIME := 1.2 # hanya animasi
 
+# Bergantian saat lapangan penuh dan masih ada yang menunggu (GDD §15, disetujui Rian)
+const MIN_DUTY_TIME := 45.0 # lama bertempur sebelum boleh digantikan
+const MAX_RETIRING := 5
+const RETIRE_SPEED := 5.0
+const HOME := Vector2(4.6, 2.4) # dekat rumah; x dicerminkan untuk sisi kiri
+
 # Tempur
 const SOLDIER_HP := 100
 const SOLDIER_SPEED := 3.0
@@ -109,6 +115,7 @@ const CART := Vector2(0.0, 3.6)
 # Narator (GDD §12), dalam detik waktu nyata
 const NARRATOR_GAP := 0.6
 const NARRATOR_ROUTINE_GAP := 5.0
+const NARRATOR_REST_GAP := 25.0
 const NARRATOR_USER_GAP := 30.0
 const NARRATOR_ALERT_AGE := 5.0
 const NARRATOR_GIFT_AGE := 25.0

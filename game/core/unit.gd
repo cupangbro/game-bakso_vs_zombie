@@ -1,7 +1,7 @@
 extends RefCounted
 ## Pelanggan/prajurit atau zombie. Data saja; tampilan membacanya dari luar.
 
-enum State { WALKING_IN, QUEUED, ORDERING, EATING, MUTATING, DEPLOYING, FIGHTING, ZOMBIE_ADVANCING, ZOMBIE_LEAVING }
+enum State { WALKING_IN, QUEUED, ORDERING, EATING, MUTATING, DEPLOYING, FIGHTING, ZOMBIE_ADVANCING, ZOMBIE_LEAVING, RETIRING }
 
 var id := 0
 var user_id := ""
@@ -20,6 +20,10 @@ var attack_timer := 0.0
 var target: RefCounted = null
 var attackers := 0
 var slot := -1
+var fighting_since := 0.0
+## Prajurit yang sedang pulang: sudah sampai gerbang, dan sudah mengetik "serang".
+var past_gate := false
+var wants_back := false
 ## 1 sampai Config.TIERS.size().
 var tier := 1
 ## Sisa waktu animasi naik tingkat.
@@ -37,4 +41,4 @@ var shield_until := -1
 
 
 func is_soldier() -> bool:
-	return state == State.MUTATING or state == State.DEPLOYING or state == State.FIGHTING
+	return state == State.MUTATING or state == State.DEPLOYING or state == State.FIGHTING or state == State.RETIRING

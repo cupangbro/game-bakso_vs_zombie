@@ -12,6 +12,7 @@ var read_comments := true
 var _time := 0.0
 var _free_at := 0.0
 var _routine_at := 0.0
+var _rest_at := 0.0
 var _queue: Array[Dictionary] = []
 var _orders: Array[Dictionary] = []
 var _user_spoken := {}
@@ -38,6 +39,14 @@ func order(user_id: String, safe_name: String) -> void:
 	_orders.append({"user_id": user_id, "name": safe_name, "until": _time + Config.NARRATOR_AGE})
 	if _orders.size() > Config.MAX_PENDING:
 		_orders.pop_front()
+
+
+## Pengingat berkala, bukan per orang, supaya tidak menutupi kalimat lain saat ramai.
+func rest(user_id: String, safe_name: String) -> void:
+	if muted or _time < _rest_at:
+		return
+	_rest_at = _time + Config.NARRATOR_REST_GAP
+	_add(Priority.STORY, "%s istirahat dulu. Yang sudah istirahat, ketik serang untuk maju lagi!" % safe_name, Config.NARRATOR_AGE, user_id)
 
 
 func comment(user_id: String, safe_name: String, safe_text: String) -> void:

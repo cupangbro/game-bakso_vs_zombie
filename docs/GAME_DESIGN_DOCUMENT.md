@@ -454,6 +454,7 @@ Dibuat 28 Desember 2026 di `game/`. Angkanya usulan dan bisa diubah di `game/cor
 
 - **Tiga tingkat mutasi.** Prajurit Biasa, Prajurit Besi (30 XP) dan Berserker (80 XP) memakai angka §5. Pemain yang memukul zombie mendapat 10 XP per gelombang, ditambah 10 XP jika menang dan 20 XP jika ikut memukul troll yang kalah. Gift dan like tidak memberi XP. Tingkat tertinggi yang terbuka dipakai otomatis. XP bertahan saat gugur dan saat kampung runtuh, lalu hilang ketika sesi baru dimulai (persistensi masuk P2).
 - **Kesulitan otomatis.** Memakai ambang §8 pada rata-rata tiga gelombang terakhir. Yang naik adalah jumlah zombie, jumlah troll dan kerapatan datangnya, paling tinggi 300%. HP tiap musuh tetap. Kesulitan tidak turun saat penonton pergi dan kembali ke 100% setelah kampung runtuh.
+- **Bergantian (disetujui Rian 28 Desember 2026).** Saat lapangan penuh dan masih ada yang menunggu, prajurit yang paling lama bertempur istirahat. Penontonnya diberi pemberitahuan dan dapat mengetik "serang" untuk menyerang lagi. Lama bertempur minimal 45 detik masih usulan.
 - **Narator.** Kalimat template dan komentar yang lolos saringan dibacakan dengan Fish Audio bila diatur, atau suara Indonesia bawaan sistem. Urutannya peringatan, terima kasih gift, cerita, lalu pesanan dan komentar. Pesanan yang ramai digabung menjadi satu kalimat.
 - **Panel host.** Jendela terpisah berisi stop darurat, jeda, bisu, baca komentar, gift visual atau mati (`GIFT_VISUAL_ONLY` atau `GIFT_OFF`), sesi baru, dan blokir penonton. Peran host tidak berubah.
 
