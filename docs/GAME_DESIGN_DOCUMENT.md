@@ -196,7 +196,9 @@ Usulan hantaman troll: setiap 3 detik, setelah aba-aba 0,9 detik, semua prajurit
 
 Contoh hitungan: 10 Cungkring yang semuanya menyerang tembok tanpa perlawanan memberi 20 damage per detik, sehingga tembok level 1 runtuh dalam 50 detik. Damage musuh ke prajurit masih terbuka.
 
-**Layanan warung (usulan):** nama penonton tampil di daftar antrean paling lambat 3 detik setelah event diterima game. Warung melayani 5 pelanggan sekaligus setiap 5 detik, sehingga pelanggan ke-100 selesai dilayani sekitar 100 detik jika tempat prajurit masih tersedia. Batas unit §20 tetap berlaku.
+**Konfirmasi antrean (target uji disetujui):** tampilkan nama terfilter dan status masuk antrean dalam maksimal 3 detik setelah event diterima game. Ukur dari event sampai frame yang terbaca, termasuk saat beberapa pesanan masuk bersama. [Riset dan protokol uji](research/retensi-live-antrean.md)
+
+**Layanan warung (usulan):** Warung melayani 5 pelanggan sekaligus setiap 5 detik, sehingga pelanggan ke-100 selesai dilayani sekitar 100 detik jika tempat prajurit masih tersedia. Batas unit §20 tetap berlaku.
 
 ## 8. Dynamic Difficulty Scaling (DDS) — balancing v0.2
 
