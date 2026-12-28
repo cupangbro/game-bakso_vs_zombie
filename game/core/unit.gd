@@ -19,6 +19,10 @@ var timer := 0.0
 var attack_timer := 0.0
 var target: RefCounted = null
 var attackers := 0
+## Sudah dalam jarak pukul sasarannya.
+var engaged := false
+## Dorongan kerumunan yang dihaluskan antar-tick.
+var push := Vector2.ZERO
 var slot := -1
 var fighting_since := 0.0
 ## Prajurit yang sedang pulang: sudah sampai gerbang, dan sudah mengetik "serang".

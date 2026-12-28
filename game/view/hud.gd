@@ -40,6 +40,8 @@ var confirm := OrderConfirm.new()
 var _font: Font
 var _numbers: Array[Dictionary] = []
 var _feed: Array[Dictionary] = []
+## ID prajurit yang namanya tampil pada frame sebelumnya. Didahulukan supaya nama tidak berkedip.
+var _named_before := {}
 var _slams: Array[Dictionary] = []
 var _boss_boxes := {}
 var _taken: Array[Rect2] = []
@@ -241,7 +243,10 @@ func _draw_units() -> void:
 			return a.gift_timer > 0.0
 		if (sim.shield_ticks_left(a) > 0) != (sim.shield_ticks_left(b) > 0):
 			return sim.shield_ticks_left(a) > 0
-		return a.pos.y > b.pos.y)
+		if _named_before.has(a.id) != _named_before.has(b.id):
+			return _named_before.has(a.id)
+		return a.id < b.id if is_equal_approx(a.pos.y, b.pos.y) else a.pos.y > b.pos.y)
+	var named_now := {}
 	for unit in people:
 		if unit.is_soldier() and unit.hp < unit.max_hp and (not crowded or named.has(unit.id)):
 			var at := _screen(unit, 2.35)
@@ -273,12 +278,14 @@ func _draw_units() -> void:
 				break
 		if free:
 			taken.append(rect)
+			named_now[unit.id] = true
 			var color: Color = Color(1.0, 0.87, 0.4) if unit.gift_look else TIER_COLORS[unit.tier - 1]
 			_outlined(unit.display_name, Vector2(rect.position.x + 5, at.y - 9), 30, color, 9)
 			if shielded:
 				_draw_shield_status(unit, Vector2(at.x, rect.position.y), taken)
 			elif sim.tap_combat or (unit.state == Unit.State.FIGHTING and not crowded):
 				labels.append({"unit": unit, "at": Vector2(at.x, rect.position.y)})
+	_named_before = named_now
 	# Progres dan jeda setelah semua nama, supaya tidak menghalangi nama orang lain.
 	for label in labels:
 		if sim.tap_combat:
@@ -471,12 +478,16 @@ func _draw_status() -> void:
 	# Tenaga kakek: total like, cadangan damage, dan sisa menuju kredit berikutnya terpisah.
 	var engine := sim.like_engine
 	var resting := sim.grandpas_resting()
-	draw_style_box(_panel_style, Rect2(30, y + 208, 1020, 108 if resting else 62))
+	var hungry := not resting and engine.reserve == 0 and engine.in_flight == 0 \
+			and sim.phase in [GameSim.Phase.UNDER_ATTACK, GameSim.Phase.CRITICAL]
+	draw_style_box(_panel_style, Rect2(30, y + 208, 1020, 108 if resting or hungry else 62))
 	_text("Like %s" % _thousands(engine.accepted_likes), Vector2(56, y + 250), 30, INK)
 	_text_center("Cadangan kakek %s" % _thousands(engine.reserve), Vector2(540, y + 250), 30, INK, 0)
 	_text_right("Kredit baru %d/%d" % [engine.remainder, Config.LIKES_PER_CREDIT], Vector2(1024, y + 250), 30, INK)
 	if resting:
-		_text_center("Kakek istirahat. Like tetap dihitung, tenaga disimpan!", Vector2(540, y + 296), 32, Color(0.7, 0.2, 0.12), 0)
+		_text_center("Jatah kakek gelombang ini habis. Like disimpan!", Vector2(540, y + 296), 32, Color(0.7, 0.2, 0.12), 0)
+	elif hungry:
+		_text_center("Kakek butuh like! 5 like = 1 lemparan", Vector2(540, y + 296), 32, Color(0.7, 0.2, 0.12), 0)
 	if show_fps:
 		_outlined("%d FPS" % Engine.get_frames_per_second(), Vector2(40, y + 366), 30, Color.WHITE, 8)
 

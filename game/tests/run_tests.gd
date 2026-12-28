@@ -1284,3 +1284,63 @@ func test_blocked_viewer_leaves_base() -> void:
 	sim.block_user("sim-user-1")
 	equal([_unit(sim, 1), sim.base.size()], [null, 1], "hilang dari markas")
 	equal(_tap(sim, 1), "blocked", "tidak bisa maju lagi")
+
+
+## Kerumunan yang saling dorong tidak boleh melompat atau bergetar.
+func test_crowd_moves_smoothly() -> void:
+	var sim := GameSim.new(1)
+	var source := Simulator.new()
+	join(sim, source, 60)
+	var last := {}
+	var steps := 0
+	var reversed := 0
+	var farthest := 0.0
+	for i in 1200:
+		sim.tick()
+		sim.fx.clear()
+		for unit in sim.soldiers:
+			var step := unit.pos - unit.prev_pos
+			var before: Vector2 = last.get(unit.id, Vector2.ZERO)
+			last[unit.id] = step
+			if unit.state != Unit.State.FIGHTING:
+				continue
+			steps += 1
+			farthest = maxf(farthest, step.length())
+			if minf(step.length(), before.length()) > 0.02 and step.normalized().dot(before.normalized()) < -0.3:
+				reversed += 1
+	check(farthest <= 0.55, "langkah terjauh %.2f" % farthest)
+	check(reversed * 100 <= steps * 4, "%d dari %d langkah berbalik arah" % [reversed, steps])
+
+
+## Kakek tidak boleh menghabiskan jatahnya di awal lalu diam selama sisa gelombang.
+func test_grandpas_keep_throwing() -> void:
+	var sim := _tap_sim(20)
+	sim.wave_number = 2
+	sim.submit_event(_tap_source.like(_tap_source.viewer(1), 5000))
+	sim.start_wave_now()
+	var idle := 0
+	var longest := 0
+	while sim.phase == GameSim.Phase.UNDER_ATTACK:
+		if sim.tick_count % 30 == 0:
+			for number in range(1, 21):
+				_tap(sim, number)
+		sim.tick()
+		idle = idle + 1 if sim._front_zombie() != null else idle
+		for item in sim.fx:
+			if item.type == "throw":
+				longest = maxi(longest, idle)
+				idle = 0
+		sim.fx.clear()
+	longest = maxi(longest, idle)
+	check(longest <= 60, "diam terlama %.1f detik" % (longest / 10.0))
+
+
+## Rombongan yang pulang bersamaan tidak boleh berdiri di titik yang sama.
+func test_base_has_room() -> void:
+	var sim := _tap_sim(30)
+	run(sim, 40)
+	var shown := sim.visible_base()
+	equal([sim.base.size(), shown.size()], [30, Config.MAX_BASE_VISIBLE], "sebagian terlihat")
+	for i in shown.size():
+		for k in i:
+			check(shown[i].pos.distance_to(shown[k].pos) > 0.9, "jarak di markas")

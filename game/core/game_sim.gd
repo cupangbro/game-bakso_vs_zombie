@@ -693,6 +693,9 @@ func _rotate_tappers() -> void:
 		return
 	if _field_room() > 0:
 		var unit: Unit = returning.pop_front().unit
+		if unit.base_slot < 0:
+			unit.pos = _gate(unit) + Vector2(0.0, 1.0)
+			unit.prev_pos = unit.pos
 		_leave_base(unit)
 		unit.state = Unit.State.DEPLOYING
 		soldiers.append(unit)
@@ -734,16 +737,23 @@ func _free_base_slot() -> int:
 	return -1
 
 
-## Dua baris di balik tembok, di kiri dan kanan supaya jalan ke gerbang tetap terbuka.
+## Jalur lewat gerbang dan samping gerobak berbeda per prajurit, supaya rombongan tidak menumpuk.
+func _gate(unit: Unit) -> Vector2:
+	if not tap_combat:
+		return Config.GATE + Vector2(0.0, -0.8)
+	return Config.GATE + Vector2((unit.id % 7 - 3) * 0.6, -0.8)
+
+
+func _march_speed(unit: Unit) -> float:
+	return Config.RETIRE_SPEED * (0.8 + (unit.id * 7 % 10) * 0.04)
+
+
+## Satu baris di balik tembok, di kiri dan kanan supaya jalan ke gerbang tetap terbuka.
 func base_position(slot: int) -> Vector2:
-	if slot < 0:
-		return Config.HOME
 	var side := -1.0 if slot % 2 == 0 else 1.0
 	@warning_ignore("integer_division")
-	var column := slot / 2 % 5
-	@warning_ignore("integer_division")
-	var row := slot / 10
-	return Vector2(side * (1.9 + column * 0.8), 1.0 + row * 0.8)
+	var column := slot / 2
+	return Vector2(side * (1.9 + column * 0.95), 1.2)
 
 
 func visible_base() -> Array[Unit]:
@@ -802,19 +812,22 @@ func _deploy_returning(entry: Dictionary) -> void:
 
 ## Titik di samping gerobak, supaya tidak berjalan menembusnya.
 func _cart_detour(unit: Unit) -> Vector2:
-	return Vector2(-2.6 if unit.pos.x < 0.0 else 2.6, Config.CART.y - 1.6)
+	var side := 2.6 if not tap_combat else 2.3 + (unit.id % 4) * 0.4
+	return Vector2(-side if unit.pos.x < 0.0 else side, Config.CART.y - 1.6)
 
 
 func _walk_home(unit: Unit, dt: float) -> bool:
 	if not unit.past_gate:
-		unit.past_gate = _move(unit, Config.GATE + Vector2(0.0, -0.8), Config.RETIRE_SPEED, dt)
+		unit.past_gate = _move(unit, _gate(unit), _march_speed(unit) if tap_combat else Config.RETIRE_SPEED, dt)
 		return false
 	if tap_combat:
 		var via := _cart_detour(unit)
 		if unit.pos.y > via.y + 0.1:
-			_move(unit, via, Config.RETIRE_SPEED, dt)
+			_move(unit, via, _march_speed(unit), dt)
 			return false
-		return _move(unit, base_position(unit.base_slot), Config.RETIRE_SPEED, dt)
+		if unit.base_slot >= 0:
+			return _move(unit, base_position(unit.base_slot), _march_speed(unit), dt)
+		return true # tidak kebagian tempat berdiri: hilang di balik gerbang
 	var side := 1.0 if unit.id % 2 == 0 else -1.0
 	return _move(unit, Vector2(Config.HOME.x * side, Config.HOME.y), Config.RETIRE_SPEED, dt)
 
@@ -896,8 +909,8 @@ func _update_soldiers(dt: float) -> void:
 			Unit.State.DEPLOYING:
 				# Lewat samping gerobak, lalu keluar melalui gerbang.
 				var via := _cart_detour(unit)
-				var speed := Config.RETIRE_SPEED if tap_combat else Config.SOLDIER_SPEED
-				var goal := via if unit.pos.y > via.y + 0.1 else Config.GATE + Vector2(0.0, -0.8)
+				var speed := _march_speed(unit) if tap_combat else Config.SOLDIER_SPEED
+				var goal := via if unit.pos.y > via.y + 0.1 else _gate(unit)
 				if _move(unit, goal, speed, dt) and goal != via:
 					unit.state = Unit.State.FIGHTING
 					# Berbalik saat pulang tidak mengulang hitungan lama bertempur.
@@ -921,6 +934,7 @@ func _update_soldiers(dt: float) -> void:
 
 ## Mendorong unit yang terlalu rapat supaya karakter dan namanya tetap terbaca.
 func _separate(units: Array[Unit], dt: float) -> void:
+	var pushes := {}
 	for i in units.size():
 		var a := units[i]
 		if a.state != Unit.State.FIGHTING and a.state != Unit.State.ZOMBIE_ADVANCING:
@@ -932,17 +946,25 @@ func _separate(units: Array[Unit], dt: float) -> void:
 			var gap := a.pos - b.pos
 			var distance := gap.length()
 			var space := Config.PERSONAL_SPACE + a.radius + b.radius
-			if distance >= space:
+			if distance >= space - Config.PUSH_SLACK:
 				continue
 			if distance < 0.01:
 				gap = Vector2(1.0, 0.0)
 				distance = 1.0
-			var push := gap / distance * (space - distance) * minf(0.5, dt * 3.0)
+			var push := gap / distance * (space - distance) * dt * 1.5
 			# Troll tidak terdorong oleh zombie kecil.
 			if not a.is_troll or b.is_troll:
-				a.pos = _in_field(a.pos + push)
+				pushes[a] = pushes.get(a, Vector2.ZERO) + push
 			if not b.is_troll or a.is_troll:
-				b.pos = _in_field(b.pos - push)
+				pushes[b] = pushes.get(b, Vector2.ZERO) - push
+	# Dijumlahkan dulu lalu dibatasi; dorongan dari dua sisi saling meniadakan.
+	for unit in units:
+		if unit.state != Unit.State.FIGHTING and unit.state != Unit.State.ZOMBIE_ADVANCING:
+			continue
+		var wanted: Vector2 = (pushes.get(unit, Vector2.ZERO) as Vector2).limit_length(Config.MAX_PUSH)
+		unit.push = unit.push.lerp(wanted, 0.3)
+		if unit.push.length() > 0.01:
+			unit.pos = _in_field(unit.pos + unit.push)
 
 
 func _in_field(at: Vector2) -> Vector2:
@@ -960,11 +982,14 @@ func _fight(unit: Unit, dt: float) -> void:
 		if target != null:
 			target.attackers += 1
 	if target == null:
+		unit.engaged = false
 		@warning_ignore("integer_division")
 		var row := (unit.id / 8) % 4
 		_move(unit, Vector2(-4.2 + (unit.id % 8) * 1.2, Config.GUARD_Y - row * 1.0), Config.SOLDIER_SPEED, dt)
 		return
-	if unit.pos.distance_to(target.pos) > Config.MELEE_RANGE + target.radius:
+	var reach := Config.MELEE_RANGE + target.radius + (Config.HOLD_RANGE if unit.engaged else 0.0)
+	unit.engaged = unit.pos.distance_to(target.pos) <= reach
+	if not unit.engaged:
 		# Sebar posisi di sekitar sasaran agar nama tidak menumpuk.
 		var angle := float(unit.id % 7) / 7.0 * PI
 		_move(unit, target.pos + Vector2(cos(angle), sin(angle)) * (0.9 + target.radius), Config.SOLDIER_SPEED, dt)
@@ -1070,6 +1095,8 @@ func _pick_target(unit: Unit) -> Unit:
 		if not _in_reach(zombie):
 			continue
 		var score := unit.pos.distance_to(zombie.pos) + zombie.attackers * (0.5 if zombie.is_troll else 2.5)
+		if zombie == unit.target:
+			score -= 1.0 # tidak berganti sasaran untuk selisih kecil
 		if score < best_score:
 			best = zombie
 			best_score = score
@@ -1209,13 +1236,31 @@ func _move(unit: Unit, goal: Vector2, speed: float, dt: float) -> bool:
 
 # --- Duo Kakek -------------------------------------------------------------
 
+## Jatah damage disebar sepanjang gelombang, supaya kakek tidak menghabiskannya di awal lalu diam.
+## Saat zombie sudah di tembok, mereka melempar secepat mungkin.
+func throw_gap() -> int:
+	if phase != Phase.UNDER_ATTACK:
+		return Config.THROW_INTERVAL_TICKS
+	for zombie in zombies:
+		if zombie.hp > 0 and zombie.pos.y > Config.WALL_Y - 2.4:
+			return Config.THROW_INTERVAL_TICKS
+	var enemy_hp := wave_to_spawn * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP
+	for zombie in zombies:
+		enemy_hp += zombie.hp
+	var fighters := maxi(1, soldiers.size())
+	var seconds_left := maxf(wave_to_spawn * _spawn_interval() + 10.0, enemy_hp * Config.ATTACK_INTERVAL / (fighters * Config.TIERS[0].damage))
+	var throws := maxf(1.0, float(like_engine.wave_budget) / Config.THROW_SMALL)
+	return clampi(roundi(seconds_left / Config.TICK / throws), Config.THROW_INTERVAL_TICKS, Config.THROW_MAX_GAP_TICKS)
+
+
 func _update_throws() -> void:
-	if tick_count - _throw_tick < Config.THROW_INTERVAL_TICKS:
+	var gap := throw_gap()
+	if tick_count - _throw_tick < gap:
 		return
 	var target := _front_zombie()
 	if target == null:
 		return
-	var packet := like_engine.take_packet(Config.THROW_DAMAGE_CAP)
+	var packet := like_engine.take_packet(Config.THROW_DAMAGE_CAP if gap <= Config.THROW_INTERVAL_TICKS else Config.THROW_SMALL)
 	if packet == 0:
 		return
 	_throw_tick = tick_count

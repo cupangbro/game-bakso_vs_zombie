@@ -8,6 +8,8 @@ const TICK := 0.1
 const LIKES_PER_CREDIT := 5
 const DAMAGE_PER_CREDIT := 25
 const THROW_INTERVAL_TICKS := 5 # 500 ms, total untuk kedua kakek
+const THROW_SMALL := 25 # lemparan biasa; yang besar (THROW_DAMAGE_CAP) hanya saat harus cepat
+const THROW_MAX_GAP_TICKS := 50 # jeda terlama saat jatah gelombang disebar
 const THROW_FLIGHT_TICKS := 4
 const THROW_SPLASH_RADIUS := 3.5
 const WAVE_LIKE_PERCENT := 15 # sebelumnya 30
@@ -75,7 +77,7 @@ const GIFT_TICKS: Array[int] = [100, 200, 300]
 ## Katalog sintetis, bukan daftar gift TikTok. Gift yang tidak terdaftar hanya mendapat efek visual.
 const GIFT_CATALOG := {"mawar": Gift.SMALL, "kopi": Gift.SMALL, "donat": Gift.DONUT, "galaksi": Gift.BIG}
 const MAX_BASE := 500 # prajurit yang menunggu di markas
-const MAX_BASE_VISIBLE := 20
+const MAX_BASE_VISIBLE := 8 # sisanya masuk gerbang dan hanya disebut di panel
 
 # Semburan Kuah, ulti dari Donat ke atas (GDD §4A). Semua angka usulan.
 const ULTI_DAMAGE := 200 # satu anggaran untuk semua sasaran
@@ -97,6 +99,9 @@ const CUSTOMER_SPEED := 3.5
 const ATTACK_INTERVAL := 1.0
 const MELEE_RANGE := 1.5
 const PERSONAL_SPACE := 0.85
+const MAX_PUSH := 0.12 # dorongan terjauh per tick, supaya kerumunan tidak melompat
+const PUSH_SLACK := 0.08 # tumpang tindih sekecil ini dibiarkan, supaya tidak bergetar
+const HOLD_RANGE := 0.5 # yang sudah bertarung tetap di tempat walau terdorong sejauh ini
 
 # Giant Troll Grumblok (HP dan damage tembok 20/detik dari GDD §7 dan §7A; sisanya usulan)
 const TROLL_HP := 1500

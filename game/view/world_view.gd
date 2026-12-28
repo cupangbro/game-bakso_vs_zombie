@@ -342,14 +342,16 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	node.position = unit_world_position(unit, alpha)
 	var moved := unit.pos - unit.prev_pos
 	var facing := moved
-	if moved.length_squared() < 0.0001 and unit.target != null:
+	var walking := moved.length() > 0.05
+	# Yang bertarung tetap menghadap lawan walau tergeser sedikit.
+	if unit.target != null and (unit.engaged or not walking):
 		facing = (unit.target as Unit).pos - unit.pos
 	if unit.is_troll and _troll_pose(unit) != "siaga":
 		facing = Vector2.DOWN # menghadap kamera supaya kepalannya selalu terlihat
 	if facing.length_squared() > 0.0001:
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(facing.x, facing.y), minf(1.0, delta * 10))
 	var phase := _clock * 9.0 + unit.id * 1.7
-	if moved.length_squared() > 0.0001:
+	if walking and not unit.engaged:
 		node.position.y = absf(sin(phase)) * 0.12
 		node.rotation.z = sin(phase) * (0.16 if unit.is_zombie else 0.07)
 	else:
@@ -367,12 +369,16 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		size *= 1.0 + sin(phase) * 0.04
 	if unit.is_soldier():
 		size *= 1.0 + (unit.tier - 1) * 0.07
+	# Di markas tempatnya sempit, jadi badan sedikit lebih kecil dan tidak membesar saat naik tingkat.
+	var in_base := unit.state == Unit.State.IN_BASE
+	if in_base:
+		size *= 0.85
 	if unit.evolve_timer > 0.0:
-		size *= 1.0 + sin((1.0 - unit.evolve_timer / Config.EVOLVE_TIME) * PI) * 0.6
+		size *= 1.0 + sin((1.0 - unit.evolve_timer / Config.EVOLVE_TIME) * PI) * (0.1 if in_base else 0.6)
 		node.rotation.y += delta * 12.0
 	if unit.gift_timer > 0.0:
 		var progress := 1.0 - unit.gift_timer / Config.MUTATE_TIME
-		size *= 1.0 + sin(progress * PI) * 0.7
+		size *= 1.0 + sin(progress * PI) * (0.1 if in_base else 0.7)
 		node.position.y += sin(progress * PI) * 0.8
 		node.rotation.y += delta * 14.0
 	node.scale = Vector3.ONE * size
