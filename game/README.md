@@ -1,6 +1,6 @@
-# Prototipe P0
+# Prototipe P1
 
-Prototipe lokal Bakso Mutant sesuai GDD §15 dan §24. Dibuat dengan Godot 4.5.1 dan GDScript, memakai event sintetis tanpa koneksi TikTok.
+Prototipe lokal Bakso Mutant sesuai GDD §15 dan §24. Dibuat dengan Godot 4.5 dan diuji di 4.8 dengan GDScript, memakai event sintetis tanpa koneksi TikTok.
 
 ## Menjalankan
 
@@ -14,7 +14,20 @@ Klik "+10 penonton" dan "100 like", lalu tunggu zombie datang. Tombol "Penonton 
 |---|---|
 | F1 | Sembunyikan atau tampilkan panel simulator |
 | F2 | Tampilkan FPS |
+| F3 | Tampilkan atau sembunyikan panel host |
 | Spasi | Jeda |
+
+## Panel host dan narator
+
+Panel host terbuka di jendela sendiri. Di OBS, tangkap hanya jendela permainan supaya panel ini tidak tersiar.
+
+- **Stop darurat** menutup layar permainan, membungkam narator, dan menolak semua event sampai dilanjutkan.
+- **Sesi baru** harus ditekan dua kali. Daftar blokir dan pilihan gift tetap berlaku.
+- **Blokir** mengeluarkan penonton dari antrean dan mengganti nama prajuritnya. Prajurit itu tetap bertempur sampai gugur.
+
+Narator memakai Fish Audio bila sudah diatur, dan suara Indonesia bawaan sistem sebagai cadangan. Tanpa keduanya, kalimat hanya tampil di panel host. Suara bawaan keluar lewat audio sistem, jadi OBS harus menangkap audio desktop.
+
+Untuk Fish Audio, isi kunci API dan tautan suara di panel host, tekan **Simpan suara**, lalu **Coba suara**. Kunci disimpan di `narator.cfg` dalam folder data aplikasi (di Mac: `~/Library/Application Support/BaksoMutant/`), bukan di repo. Berkas itu tidak terenkripsi. Kalimat narator, termasuk nama dan komentar yang lolos saringan, dikirim ke Fish Audio. Bawaannya model gratis `s3-pro-free` untuk uji coba; untuk siaran, ganti `model` di berkas itu menjadi `s3-pro` (berbayar). Jika layanan gagal atau lambat, kalimat itu dibacakan suara cadangan.
 
 ## Menguji
 
@@ -40,7 +53,7 @@ godot --path game -- --scenario=perisai --panel
 godot --path game -- --scenario=likes100k
 ```
 
-Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `batas` menempatkan Akbar tepat di dalam dan Sari tepat di luar area hantaman troll; hanya HP Akbar yang turun. Skenario `perisai` memakai dua akun: Akbar mendapat 19 like pada detik ke-2, event yang sama dikirim ulang pada detik ke-4, like ke-20 datang pada detik ke-6, dan 50 like saat jeda pada detik ke-12. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator. Tombol **Sesi baru** menghentikan skenario dan memulai permainan kosong.
+Skenario `likes100k` mengirim 7 like lagi setelah jatah 150 damage habis, sehingga cadangan menjadi 499.875 dan kredit baru 2/5. Skenario `gift` mengirim gift kepada prajurit aktif pada detik ke-20. Skenario `troll` langsung memulai gelombang medium. Skenario `batas` menempatkan Akbar tepat di dalam dan Sari tepat di luar area hantaman troll; hanya HP Akbar yang turun. Skenario `perisai` memakai dua akun: Akbar mendapat 19 like pada detik ke-2, event yang sama dikirim ulang pada detik ke-4, like ke-20 datang pada detik ke-6, dan 50 like saat jeda pada detik ke-12. Skenario `tingkat` menampilkan ketiga prajurit dan versi emasnya. Skenario `10k` meniru 10.000 penonton dengan 1.000 event per detik; yang tampil tetap paling banyak 100 prajurit dan 30 pelanggan. Skenario lain: `demo` dan `runtuh`. Tambahkan `--panel` untuk menampilkan tombol simulator. Panel host tidak dibuka bersama `--seconds`, kecuali ditambah `--host`. Tombol **Sesi baru** menghentikan skenario dan memulai permainan kosong.
 
 ## Susunan kode
 
@@ -57,10 +70,15 @@ Semua angka ada di `core/config.gd`.
 
 GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 
+- Cara mendapat XP, batas kesulitan 300%, dan anggaran waktu gelombang (`DIFFICULTY_REFERENCE_DPS`). Lihat bagian P1 di GDD §15.
+- Tingkat tertinggi dipakai otomatis; pemain belum bisa memilih bakso yang lebih rendah.
+- Prajurit yang naik tingkat mendapat tambahan HP maksimum, tetapi luka lamanya tidak sembuh.
+- Komentar dibacakan secara bawaan di simulator. Untuk LIVE, sebaiknya mulai dari mati.
+
 - Cadangan like disimpan ke gelombang berikutnya dan tidak diubah menjadi perbaikan tembok.
-- Damage zombie ke prajurit 5 per detik. Isi gelombang 10, 14, 10, lalu 60 zombie.
+- Damage zombie ke prajurit 5 per detik. Isi gelombang 10, 14, 10, lalu 24 zombie, sebelum dikali kesulitan otomatis. Gelombang berat dulu 60 zombie; dikecilkan karena 10 sampai 20 penonton selalu langsung kalah.
 - Giant Troll muncul satu di gelombang 3 (medium) dan satu di gelombang 4 (berat). HP 1.500 dan damage tembok 20 per detik berasal dari GDD. Hantamannya setiap 3 detik mengurangi 20 HP semua prajurit di sekitarnya, setelah aba-aba 0,9 detik.
-- Jika gelombang berat dimenangkan, gelombang berikutnya bertambah 20 zombie dan satu troll sampai kampung runtuh.
+- Jika gelombang berat dimenangkan, gelombang berikutnya bertambah 12 zombie dan satu troll sampai kampung runtuh.
 - Gift hanya mengubah penampilan (`GIFT_VISUAL_ONLY`).
 - "Penonton turun" berarti tidak ada komentar dan like baru. Prajurit yang sudah ada tetap bertempur.
 - Satu lemparan kakek maksimal 50 damage dan totalnya maksimal 15% HP gelombang. Kelebihan satu lemparan mengenai zombie di sekitar sasaran. Untuk kembali ke angka lama, ubah `THROW_DAMAGE_CAP` ke 100 dan `WAVE_LIKE_PERCENT` ke 30.
@@ -71,7 +89,9 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 ## Batasan
 
 - Perisai personal hanya untuk simulator. Atribusi like per ID dari TikTok belum diverifikasi (GDD §14A).
-- Model 3D disusun dari bentuk dasar mengikuti gambar di `docs/concepts/`. Prajurit, pelanggan, zombie dan kampung masih sementara. Tulang dan animasi lengkap belum ada. Suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
-- Saringan nama hanya contoh sederhana, belum layak untuk LIVE.
-- Angka damage kadang rapat dengan nama troll atau tertutup panel atas; polesan HUD lanjutan dari review PR #6.
+- Model 3D disusun dari bentuk dasar mengikuti gambar di `docs/concepts/`. Prajurit, pelanggan dan zombie mengikuti uraian GDD §18 karena gambarnya belum ada. Rumah kampung juga belum punya gambar acuan. Tulang dan animasi lengkap belum ada. Suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
+- Saringan nama dan komentar memakai daftar kata pendek. Kata baru, bahasa daerah dan sindiran bisa lolos, jadi host harus siap menekan bisu dan blokir.
+- Saat lapangan penuh (100 prajurit) dan ada yang menunggu, prajurit yang sudah bertempur minimal 45 detik pulang, mulai dari yang paling lama. Penontonnya mengetik "serang" untuk maju lagi tanpa makan dari awal, bergiliran dengan pelanggan baru. HP-nya kembali penuh dan tingkatnya tetap. Pemberitahuan tampil di layar dan dibacakan narator; balasan pribadi ke penonton butuh sambungan LIVE.
+- Laporan keseimbangan tanpa like: 5 penonton runtuh di gelombang 3, 10 sampai 20 di gelombang 5, 30 di gelombang 6, dan 60 di gelombang 11.
+- Saat ada lebih dari 36 prajurit, hanya sekitar 14 nama prajurit tampil sekaligus dan digilir setiap 4 detik.
 - Saat 30 lawan 30, sebagian nama disembunyikan agar tidak bertumpuk.

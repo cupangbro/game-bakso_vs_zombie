@@ -53,9 +53,11 @@ func setup(game: GameSim) -> void:
 func _build_meshes() -> void:
 	for i in 4:
 		_meshes["customer%d" % i] = Models.customer(i)
+		_meshes["eating%d" % i] = Models.customer(i, true)
 		_meshes["item%d" % i] = Models.thrown_item(i)
-	_meshes["soldier"] = Models.soldier(false)
-	_meshes["soldier_gold"] = Models.soldier(true)
+	for tier in range(1, Config.TIERS.size() + 1):
+		_meshes["soldier%d" % tier] = Models.soldier(tier, false)
+		_meshes["soldier%d_gold" % tier] = Models.soldier(tier, true)
 	_meshes["zombie"] = Models.zombie()
 	for pose in ["siaga", "ancang", "hantam"]:
 		_meshes["troll_" + pose] = Models.troll(pose)
@@ -117,11 +119,13 @@ func _build_scene() -> void:
 	_ground(Vector3(11.5, 0.2, 18), Color(0.62, 0.72, 0.4), Vector3(0, -0.1, -9))
 	_ground(Vector3(12, 0.2, 16), Color(0.82, 0.7, 0.5), Vector3(0, -0.09, 8.2))
 
+	var tree := Models.tree()
+	var palm := Models.coconut_palm()
 	for i in 11:
 		for side in [-1.0, 1.0]:
-			_add(Models.tree(), Vector3(side * (6.7 + (i % 3) * 0.7), 0, -20 + i * 2.0))
+			_add(palm if i % 3 == 1 else tree, Vector3(side * (6.7 + (i % 3) * 0.7), 0, -20 + i * 2.0))
 	for i in 9:
-		_add(Models.tree(), Vector3(-6.0 + i * 1.5, 0, -20.5 - (i % 2) * 1.2))
+		_add(tree, Vector3(-6.0 + i * 1.5, 0, -20.5 - (i % 2) * 1.2))
 	var wall_mesh := Models.wall_piece()
 	for i in WALL_PIECES:
 		_wall_nodes.append(_add(wall_mesh, Vector3((i - 4) * 1.26, 0, Config.WALL_Y)))
@@ -179,6 +183,9 @@ func handle_fx(item: Dictionary) -> void:
 			_puff(item.pos, Color(0.98, 0.85, 0.7))
 		"mutate":
 			_puff(item.pos, Color(1.0, 0.85, 0.3))
+		"evolve":
+			for i in 4:
+				_puff(item.pos + Vector2.from_angle(i * TAU / 4) * 0.6, Color(0.6, 1.0, 0.7), 1.0)
 		"shield":
 			_puff(item.pos, Color(0.55, 0.9, 1.0), 1.4)
 		"gift_mutate":
@@ -242,9 +249,11 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		_unit_nodes[unit.id] = node
 	var key := "troll_" + _troll_pose(unit) if unit.is_troll else "zombie"
 	if unit.is_soldier():
-		key = "soldier_gold" if unit.gift_look else "soldier"
+		# Bentuk baru muncul di puncak animasi naik tingkat.
+		var shown := unit.tier - 1 if unit.evolve_timer > Config.EVOLVE_TIME / 2.0 else unit.tier
+		key = "soldier%d%s" % [maxi(1, shown), "_gold" if unit.gift_look else ""]
 	elif not unit.is_zombie:
-		key = "customer%d" % (unit.id % 4)
+		key = ("eating%d" if unit.state == Unit.State.EATING else "customer%d") % (unit.id % 4)
 	node.mesh = _meshes[key]
 	node.position = unit_world_position(unit, alpha)
 	var moved := unit.pos - unit.prev_pos
@@ -272,6 +281,11 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 		size *= 1.0 + sin(unit.timer / Config.MUTATE_TIME * PI) * 0.5
 	elif unit.state == Unit.State.EATING:
 		size *= 1.0 + sin(phase) * 0.04
+	if unit.is_soldier():
+		size *= 1.0 + (unit.tier - 1) * 0.07
+	if unit.evolve_timer > 0.0:
+		size *= 1.0 + sin((1.0 - unit.evolve_timer / Config.EVOLVE_TIME) * PI) * 0.6
+		node.rotation.y += delta * 12.0
 	if unit.gift_timer > 0.0:
 		var progress := 1.0 - unit.gift_timer / Config.MUTATE_TIME
 		size *= 1.0 + sin(progress * PI) * 0.7

@@ -8,6 +8,15 @@ const NAMES: Array[String] = [
 	"Yoga", "Tika", "Andi", "Citra", "Galih", "Laras", "Surya", "Vina", "Teguh", "Maya",
 ]
 
+const COMMENTS: Array[String] = [
+	"semangat pasukan!", "baksonya kelihatan enak", "kakeknya lucu banget", "ayo tahan temboknya",
+	"trollnya besar sekali", "halo dari Surabaya", "Pak Bakso jangan kabur ya", "gas terus!",
+]
+## Contoh yang harus ditolak saringan: promosi judi, tautan, nomor telepon, makian.
+const BAD_COMMENTS: Array[String] = [
+	"main sl0t gacor yuk", "cek situsku.com", "hubungi 0812 3456 7890", "dasar g0bl0k",
+]
+
 var _next_event := 1
 var _next_user := 1
 

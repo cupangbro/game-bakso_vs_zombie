@@ -1,9 +1,11 @@
-; Konfigurasi proyek Godot 4 untuk prototipe P0.
+; Konfigurasi proyek Godot 4 untuk prototipe P1.
 config_version=5
 
 [application]
 
-config/name="Bakso Mutant - Prototipe P0"
+config/name="Bakso Mutant - Prototipe P1"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="BaksoMutant"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 
@@ -16,6 +18,11 @@ window/size/window_height_override=864
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 window/handheld/orientation=1
+window/subwindows/embed_subwindows=false
+
+[audio]
+
+general/text_to_speech=true
 
 [rendering]
 

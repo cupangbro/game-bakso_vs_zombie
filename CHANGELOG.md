@@ -1,8 +1,25 @@
 # Changelog
 
+## P1 di simulator — 28 Desember 2026
+- Tambah tiga tingkat mutasi dari XP gratis: Prajurit Biasa, Prajurit Besi dan Berserker, masing-masing dengan model dan suara senjata sendiri. Gift tetap hanya visual.
+- Tambah kesulitan otomatis untuk gelombang berikutnya. Kesulitan tidak turun saat penonton pergi dan kembali ke awal setelah kampung runtuh.
+- Tambah narator dengan saringan nama dan komentar, serta panel host di jendela terpisah.
+- Tambah pilihan suara Fish Audio untuk narator, diatur dari panel host, dengan suara bawaan sistem sebagai cadangan.
+- Tambah suara tempur dan pengecilan efek suara saat narator bicara. Rumah dan pohon kampung diperbarui, dan angka damage tidak lagi tertutup panel atas atau menimpa nama troll.
+- Perbaiki saringan nama: angka pengganti huruf dan huruf berulang kini dikenali.
+- Tambah [riset sambungan TikTok LIVE](docs/research/tiktok-live.md). Belum ada akun atau konektor yang disambungkan.
+- Tambah skenario `10k` untuk melihat 10.000 penonton tiruan.
+- Perbaiki gelombang yang macet: zombie yang menggigit di luar batas kejar kini bisa diserang prajurit dan Duo Kakek.
+- Atas keputusan Rian: saat lapangan penuh, prajurit terlama istirahat dan digantikan yang antre. Penontonnya diberi tahu untuk mengetik "serang" agar maju lagi.
+- Rapikan layar saat ramai: nama digilir, pemberitahuan "serang" memakai kotak kuning, dan panel bawah pindah ke dalam area yang tidak tertutup antarmuka TikTok.
+- Gelombang berat mulai dari 24 zombie (sebelumnya 60) supaya 10 sampai 20 penonton punya peluang menang.
+- Percepat penyaringan nama saat ribuan event masuk.
+- Angka P1 masih usulan dan menunggu playtest Rian.
+
 ## Karakter mengikuti konsep A — 28 Desember 2026
 - Ganti model sementara Pak Bakso, gerobak, Brontol dan Jebrag mengikuti gambar di `docs/concepts/`. Grumblok mendapat lumut, mahkota batu dan ikat pinggang dari konsepnya.
 - Duo Kakek menghadap penonton saat santai dan berbalik ke arah zombie sebelum barang dilempar. Sandal dan baskom yang dilempar memakai warna konsep.
+- Ganti model pelanggan (empat variasi), prajurit dan zombie Cungkring mengikuti uraian GDD §18. Gambar konsepnya belum ada, jadi bentuknya masih usulan.
 - Aturan permainan tidak berubah.
 
 ## Perisai personal di simulator — 27 Desember 2026

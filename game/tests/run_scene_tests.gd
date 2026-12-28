@@ -2,6 +2,7 @@ extends SceneTree
 ## Uji scene lengkap lewat tombol simulator, tanpa jendela:
 ## godot --headless --path game --script res://tests/run_scene_tests.gd
 
+const FishTts := preload("res://view/fish_tts.gd")
 const Main := preload("res://view/main.gd")
 
 var _failures := 0
@@ -14,6 +15,9 @@ func _initialize() -> void:
 	await _test_reset_stops_scenario("30v30", 1.0)
 	await _test_reset_stops_scenario("demo", 3.0)
 	await _test_reset_stops_scenario("likes100k", 3.0)
+	await _test_reset_stops_scenario("10k", 3.0)
+	await _test_host_panel()
+	await _test_voice_fallback()
 	print("%d gagal" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -36,6 +40,94 @@ func _test_reset_stops_scenario(scenario: String, seconds_before: float) -> void
 	print("%s reset skenario %s" % ["LULUS" if used and clean else "GAGAL", scenario])
 	main.queue_free()
 	await process_frame
+
+
+## Menekan tombol asli di panel host.
+func _test_host_panel() -> void:
+	var main := Main.new()
+	main._args = {"scenario": "demo"}
+	root.add_child(main)
+	main.host.show()
+	_advance(main, 3.0)
+	_check(not main._recent.is_empty(), "penonton terakhir tercatat")
+	var target: String = main._recent[0].user_id
+	var target_name: String = main._recent[0].name
+	_press_host(main, "Blokir %s" % target_name)
+	_check(main.sim.blocked_users.has(target), "blokir")
+	_check(main._recent.any(func(person: Dictionary) -> bool: return person.blocked), "tetap di daftar")
+
+	_press_host(main, "Narator: bicara")
+	_check(main.narrator.muted, "bisu")
+	_advance(main, 1.0)
+	_press_host(main, "Narator: BISU")
+	_check(not main.narrator.muted, "bicara lagi")
+	_press_host(main, "Efek gift: visual saja")
+	_check(not main.sim.gift_enabled, "gift mati")
+
+	_press_host(main, "Jeda permainan")
+	var ticks: int = main.sim.tick_count
+	_advance(main, 2.0)
+	_check(main.sim.tick_count == ticks, "jeda menghentikan waktu")
+	_press_host(main, "Lanjutkan permainan")
+	_press_host(main, "STOP DARURAT")
+	ticks = main.sim.tick_count
+	var likes: int = main.sim.like_engine.accepted_likes
+	main.sim.submit_event(main.source.like(main.source.viewer(3), 50))
+	_advance(main, 2.0)
+	_check(main.sim.tick_count == ticks and main.sim.like_engine.accepted_likes == likes, "stop menolak event")
+	_check(main.hud.curtain and main.narrator.waiting() == 0, "tirai dan narator kosong")
+	_press_host(main, "LANJUTKAN SIARAN")
+	_advance(main, 1.0)
+	_check(main.sim.tick_count > ticks and main.sim.accepting, "siaran lanjut")
+
+	_press_host(main, "Sesi baru")
+	_check(main.sim.tick_count > ticks, "sesi baru perlu ditekan dua kali")
+	_advance(main, 0.1)
+	_press_host(main, "Tekan lagi untuk menghapus sesi ini")
+	_check(main.sim.tick_count == 0, "sesi baru")
+	_check(not main.sim.gift_enabled and main.sim.blocked_users.has(target), "pilihan aman host bertahan")
+	main.queue_free()
+	await process_frame
+
+
+## Layanan suara yang tidak terjangkau tidak boleh menghentikan narator.
+func _test_voice_fallback() -> void:
+	var id := "0123456789abcdef0123456789abcdef"
+	_check(FishTts.parse_voice_id("https://fish.audio/m/%s/" % id) == id, "tautan suara dibaca")
+	_check(FishTts.parse_voice_id("bukan id") == "", "ID suara salah ditolak")
+	var main := Main.new()
+	root.add_child(main)
+	_check(not main.voice.fish.usable(), "tanpa kunci memakai suara sistem")
+	main.voice.fish.api_key = "kunci-uji"
+	main.voice.fish.voice_id = id
+	main.voice.fish.url = "http://127.0.0.1:1/"
+	for attempt in FishTts.MAX_FAILURES:
+		_check(main.voice.fish.usable(), "percobaan %d" % (attempt + 1))
+		main.voice.say("Halo")
+		for i in 100:
+			if not main.voice.fish.waiting():
+				break
+			await create_timer(0.05).timeout
+		_check(main.voice.speaking() and not main.voice._on_fish, "pindah ke suara cadangan")
+	_check(not main.voice.fish.usable() and "Fish Audio" in main.voice.status(), "berhenti mencoba dan memberi tahu host")
+	main.queue_free()
+	await process_frame
+
+
+func _check(passed: bool, label: String) -> void:
+	if not passed:
+		_failures += 1
+	print("%s host dan suara: %s" % ["LULUS" if passed else "GAGAL", label])
+
+
+func _press_host(main: Main, label: String) -> void:
+	main._process(0.0)
+	for button: Button in main.host.find_children("*", "Button", true, false):
+		if button.text == label and not button.is_queued_for_deletion():
+			button.pressed.emit()
+			return
+	_failures += 1
+	printerr("tombol host %s tidak ada" % label)
 
 
 func _advance(main: Main, seconds: float) -> void:

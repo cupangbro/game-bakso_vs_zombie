@@ -1,8 +1,9 @@
 extends RefCounted
-## Otoritas permainan P0. Tidak bergantung pada tampilan; dijalankan dengan tick tetap.
+## Otoritas permainan. Tidak bergantung pada tampilan; dijalankan dengan tick tetap.
 ## Masukan: submit_event(). Keluaran: state yang bisa dibaca dan daftar `fx` untuk tampilan.
 
 const Config := preload("res://core/config.gd")
+const Difficulty := preload("res://core/difficulty.gd")
 const LikeEngine := preload("res://core/like_engine.gd")
 const NameFilter := preload("res://core/name_filter.gd")
 const Unit := preload("res://core/unit.gd")
@@ -20,6 +21,7 @@ const PHASE_NAMES := {
 }
 
 var like_engine := LikeEngine.new()
+var difficulty := Difficulty.new()
 var rng := RandomNumberGenerator.new()
 var time := 0.0
 var tick_count := 0
@@ -40,6 +42,17 @@ var pending: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
 ## Hanya untuk uji performa: gelombang tidak berjalan.
 var waves_enabled := true
+## Kontrol host. GIFT_VISUAL_ONLY saat true, GIFT_OFF saat false.
+var gift_enabled := true
+## False saat host menghentikan siaran: event baru ditolak dan tidak dihitung.
+var accepting := true
+## Profil dasar per ID pemain selama sesi: {name, xp, bowls, waves}. Tidak hilang saat gugur atau runtuh.
+var profiles := {}
+var blocked_users := {}
+## Prajurit yang digantikan: ID pemain -> {name, gift_look}. Mengetik "serang" memajukannya lagi.
+var resting := {}
+## Sudah mengetik "serang", menunggu tempat di lapangan.
+var returning: Array[Dictionary] = []
 
 var _next_id := 1
 var _spawn_timer := 0.0
@@ -57,6 +70,12 @@ var _pending_users := {}
 var _cooldowns := {}
 ## ID pemain -> tick saat perisai boleh diisi lagi. Tetap berjalan setelah avatar gugur.
 var _shield_ready := {}
+var _wave_fighters := {}
+var _names := {}
+var _served_returning := false
+var _wave_time_budget := 0.0
+var _wave_started := 0.0
+var _wave_wall_loss := 0
 
 
 func _init(random_seed := 1) -> void:
@@ -66,8 +85,11 @@ func _init(random_seed := 1) -> void:
 # --- Masukan ---------------------------------------------------------------
 
 ## Event: {id, type: "chat"|"like"|"gift", user_id, name, text, count}
-## Mengembalikan status: accepted, duplicate, invalid, ignored, active, cooldown, full.
+## Mengembalikan status: accepted, duplicate, invalid, ignored, active, cooldown, full,
+## no_soldier ("serang" tanpa prajurit), closed (siaran dihentikan host), blocked (penonton diblokir host).
 func submit_event(event: Dictionary) -> String:
+	if not accepting:
+		return "closed"
 	var event_id := str(event.get("id", ""))
 	var user_id := str(event.get("user_id", ""))
 	var type := str(event.get("type", ""))
@@ -79,8 +101,9 @@ func submit_event(event: Dictionary) -> String:
 		return "invalid"
 	if _seen_events.has(event_id):
 		return "duplicate"
+	if blocked_users.has(user_id):
+		return "blocked"
 	_remember_event(event_id)
-	var safe_name := NameFilter.clean(str(event.get("name", "")), user_id)
 	match type:
 		"like":
 			like_engine.add_likes(raw_count)
@@ -88,10 +111,33 @@ func submit_event(event: Dictionary) -> String:
 			_charge_shield(user_id, raw_count)
 			return "accepted"
 		"gift":
-			return _on_gift(user_id, safe_name)
-	if not str(event.get("text", "")).strip_edges().to_lower().begins_with("bakso"):
+			return _on_gift(user_id, _safe_name(event, user_id)) if gift_enabled else "ignored"
+	var safe_name := _safe_name(event, user_id)
+	var text := str(event.get("text", ""))
+	var words := text.strip_edges().to_lower().rstrip("!. ").split(" ", false)
+	if not words.is_empty() and words[0] == "serang":
+		var status := _on_attack(user_id, safe_name, words.size() == 1)
+		if status != "ignored":
+			return status
+	if not text.strip_edges().to_lower().begins_with("bakso"):
+		var safe_text := NameFilter.clean_comment(text)
+		if safe_text != "":
+			_emit("comment", {"user_id": user_id, "name": safe_name, "text": safe_text})
 		return "ignored"
 	return _join(user_id, safe_name, false)
+
+
+## Saringan nama cukup mahal saat 1.000 event per detik, jadi hasilnya diingat per pemain.
+func _safe_name(event: Dictionary, user_id: String) -> String:
+	var raw := str(event.get("name", ""))
+	var known: Array = _names.get(user_id, [])
+	if not known.is_empty() and known[0] == raw:
+		return known[1]
+	if _names.size() >= Config.MAX_CACHED_NAMES:
+		_names.clear()
+	var safe := NameFilter.clean(raw, user_id)
+	_names[user_id] = [raw, safe]
+	return safe
 
 
 func _remember_event(event_id: String) -> void:
@@ -104,8 +150,39 @@ func _remember_event(event_id: String) -> void:
 	_seen_head = (_seen_head + 1) % Config.MAX_REMEMBERED_EVENTS
 
 
+## "serang" memajukan lagi prajurit yang sedang istirahat, tanpa antre dan makan dari awal.
+func _on_attack(user_id: String, safe_name: String, only_command: bool) -> String:
+	var unit := _user_units.get(user_id) as Unit
+	if unit != null and unit.state == Unit.State.RETIRING and not unit.wants_back:
+		unit.wants_back = true
+		_emit("notice", {"text": "%s siap maju lagi!" % safe_name})
+		return "accepted"
+	if unit != null or _pending_users.has(user_id) or _is_returning(user_id):
+		return "active"
+	if resting.has(user_id):
+		return _return_to_fight(user_id, false)
+	if only_command:
+		_emit("notice", {"text": "%s, tulis \"bakso\" dulu untuk ikut" % safe_name})
+		return "no_soldier"
+	return "ignored" # kalimat seperti "serang trollnya!" dari yang belum ikut adalah komentar
+
+
+func _is_returning(user_id: String) -> bool:
+	return returning.any(func(entry: Dictionary) -> bool: return entry.user_id == user_id)
+
+
+func _return_to_fight(user_id: String, gift_look: bool) -> String:
+	var entry: Dictionary = resting[user_id]
+	resting.erase(user_id)
+	returning.append({"user_id": user_id, "name": entry.name, "gift_look": entry.gift_look or gift_look})
+	_emit("notice", {"text": "%s siap maju lagi!" % entry.name})
+	return "accepted"
+
+
 func _join(user_id: String, safe_name: String, gift_look: bool) -> String:
-	if _user_units.has(user_id) or _pending_users.has(user_id):
+	if resting.has(user_id):
+		return _return_to_fight(user_id, gift_look)
+	if _user_units.has(user_id) or _pending_users.has(user_id) or _is_returning(user_id):
 		return "active"
 	if _cooldowns.get(user_id, 0.0) > time:
 		_emit("notice", {"text": "%s bisa pesan lagi dalam %d dtk" % [safe_name, ceili(_cooldowns[user_id] - time)]})
@@ -116,7 +193,7 @@ func _join(user_id: String, safe_name: String, gift_look: bool) -> String:
 	_cooldowns.erase(user_id)
 	_pending_users[user_id] = true
 	pending.append({"user_id": user_id, "name": safe_name, "gift_look": gift_look})
-	_emit("joined", {"name": safe_name})
+	_emit("joined", {"user_id": user_id, "name": safe_name})
 	return "accepted"
 
 
@@ -131,7 +208,7 @@ func _on_gift(user_id: String, safe_name: String) -> String:
 			unit.gift_timer = Config.MUTATE_TIME
 			_emit("gift_mutate", {"unit": unit, "pos": unit.pos})
 		return "accepted"
-	for entry in pending:
+	for entry in pending + returning:
 		if entry.user_id == user_id:
 			entry.gift_look = true
 			return "accepted"
@@ -160,6 +237,63 @@ func shield_ticks_left(unit: Unit) -> int:
 
 func shield_cooldown_ticks(user_id: String) -> int:
 	return maxi(0, _shield_ready.get(user_id, 0) - tick_count)
+
+
+# --- Tingkat mutasi dan XP gratis (GDD §5) ----------------------------------
+
+func tier_of(user_id: String) -> int:
+	var xp: int = profiles[user_id].xp if profiles.has(user_id) else 0
+	var tier := 1
+	for i in Config.TIERS.size():
+		if xp >= Config.TIERS[i].xp:
+			tier = i + 1
+	return tier
+
+
+func _profile(user_id: String, safe_name: String) -> Dictionary:
+	if not profiles.has(user_id):
+		profiles[user_id] = {"name": safe_name, "xp": 0, "bowls": 0, "waves": 0}
+	return profiles[user_id]
+
+
+func _award(user_id: String, xp: int) -> void:
+	if not profiles.has(user_id):
+		return
+	profiles[user_id].xp += xp
+	var unit := _user_units.get(user_id) as Unit
+	if unit != null and unit.is_soldier() and unit.hp > 0 and tier_of(user_id) > unit.tier:
+		_set_tier(unit, tier_of(user_id))
+		unit.evolve_timer = Config.EVOLVE_TIME
+		_emit("evolve", {"unit": unit, "pos": unit.pos, "name": unit.display_name, "user_id": user_id, "tier": unit.tier})
+
+
+## HP yang sudah hilang tetap hilang, supaya naik tingkat bukan penyembuhan penuh.
+func _set_tier(unit: Unit, tier: int) -> void:
+	var lost := unit.max_hp - unit.hp
+	unit.tier = tier
+	unit.max_hp = Config.TIERS[tier - 1].hp
+	unit.hp = unit.max_hp - lost
+
+
+# --- Kontrol host ----------------------------------------------------------
+
+## Penonton yang diblokir tidak bisa ikut lagi dan namanya hilang dari layar. Prajuritnya tetap
+## bertempur tanpa nama asli supaya hasil gelombang tidak berubah.
+func block_user(user_id: String) -> void:
+	blocked_users[user_id] = true
+	var safe_name := NameFilter.neutral(user_id)
+	if _user_units.has(user_id):
+		(_user_units[user_id] as Unit).display_name = safe_name
+	if profiles.has(user_id):
+		profiles[user_id].name = safe_name
+	pending = pending.filter(func(entry: Dictionary) -> bool: return entry.user_id != user_id)
+	_pending_users.erase(user_id)
+	resting.erase(user_id)
+	returning = returning.filter(func(entry: Dictionary) -> bool: return entry.user_id != user_id)
+
+
+func unblock_user(user_id: String) -> void:
+	blocked_users.erase(user_id)
 
 
 # --- Kontrol operator ------------------------------------------------------
@@ -194,6 +328,7 @@ func tick() -> void:
 	phase_time += dt
 	for unit in customers + soldiers + zombies:
 		unit.prev_pos = unit.pos
+		unit.evolve_timer = maxf(0.0, unit.evolve_timer - dt)
 		if unit.gift_timer > 0.0:
 			unit.gift_timer = maxf(0.0, unit.gift_timer - dt)
 			# Tampilan baru muncul di puncak animasi.
@@ -218,6 +353,7 @@ func tick() -> void:
 				_finish_rebuild()
 	if is_village_open():
 		_admit_customers(dt)
+		_rotate_soldiers()
 		_update_customers(dt)
 		_update_soldiers(dt)
 	_update_zombies(dt)
@@ -252,12 +388,26 @@ func _set_phase(next: Phase) -> void:
 func _start_wave() -> void:
 	wave_size = Config.WAVES[mini(wave_number, Config.WAVES.size()) - 1]
 	wave_size += maxi(0, wave_number - Config.WAVES.size()) * Config.HEAVY_WAVE_GROWTH
+	@warning_ignore("integer_division")
+	wave_size = wave_size * difficulty.percent / 100
 	wave_to_spawn = wave_size
 	trolls_to_spawn = Config.TROLLS[mini(wave_number, Config.TROLLS.size()) - 1]
 	trolls_to_spawn += maxi(0, wave_number - Config.TROLLS.size())
+	@warning_ignore("integer_division")
+	trolls_to_spawn = trolls_to_spawn * difficulty.percent / 100
 	_spawn_timer = 0.0
-	like_engine.start_wave(wave_size * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP)
+	var total_hp := wave_size * Config.ZOMBIE_HP + trolls_to_spawn * Config.TROLL_HP
+	like_engine.start_wave(total_hp)
+	_wave_fighters.clear()
+	_wave_wall_loss = 0
+	_wave_time_budget = Difficulty.time_budget(wave_size, _spawn_interval(), total_hp)
+	_wave_started = time
 	_set_phase(Phase.UNDER_ATTACK)
+
+
+func _spawn_interval() -> float:
+	# Musuh juga datang lebih rapat; tanpa ini pasukan besar tidak pernah merasakan kenaikannya.
+	return (Config.SPAWN_INTERVAL_HEAVY if heavy_wave() else Config.SPAWN_INTERVAL_NORMAL) * 100.0 / difficulty.percent
 
 
 func enemies_left() -> int:
@@ -281,7 +431,7 @@ func _spawn_zombies(dt: float) -> void:
 	_spawn_timer -= dt
 	if _spawn_timer > 0.0:
 		return
-	_spawn_timer += Config.SPAWN_INTERVAL_HEAVY if heavy_wave() else Config.SPAWN_INTERVAL_NORMAL
+	_spawn_timer += _spawn_interval()
 	wave_to_spawn -= 1
 	add_zombie(Vector2(rng.randf_range(-Config.ARENA_HALF_WIDTH, Config.ARENA_HALF_WIDTH), Config.SPAWN_Y))
 
@@ -313,11 +463,14 @@ func _troll_at_gate() -> bool:
 
 
 ## Untuk uji performa dan tampilan saja.
-func add_test_soldier(user_id: String, display_name: String, at: Vector2) -> Unit:
+func add_test_soldier(user_id: String, display_name: String, at: Vector2, tier := 1) -> Unit:
 	var soldier := _new_unit(at, Config.SOLDIER_HP)
 	soldier.user_id = user_id
 	soldier.display_name = display_name
 	soldier.state = Unit.State.FIGHTING
+	soldier.fighting_since = time
+	_profile(user_id, display_name).xp = Config.TIERS[tier - 1].xp
+	_set_tier(soldier, tier)
 	_user_units[user_id] = soldier
 	soldiers.append(soldier)
 	return soldier
@@ -364,6 +517,73 @@ func table_position(slot: int) -> Vector2:
 	return Vector2(-3.4 + slot * 1.7, Config.CART.y + 1.5)
 
 
+## Saat lapangan penuh dan ada yang menunggu, prajurit yang paling lama bertempur pulang dulu.
+func _rotate_soldiers() -> void:
+	var waiting := returning.size()
+	var eating := 0
+	for unit in customers:
+		if unit.slot >= 0:
+			eating += 1
+		else:
+			waiting += 1
+	var room := Config.MAX_SOLDIERS - soldiers.size() - eating
+	# Yang kembali dan yang baru masuk bergiliran, supaya pelanggan baru tidak tersisih.
+	var newcomer_ready := eating < Config.SERVING_SLOTS and customers.any(
+			func(unit: Unit) -> bool: return unit.slot < 0 and unit.state == Unit.State.QUEUED)
+	if room > 0 and not returning.is_empty() and not (_served_returning and newcomer_ready):
+		_served_returning = true
+		_deploy_returning(returning.pop_front())
+		return
+	if room > 0 or waiting == 0:
+		return
+	var retiring := 0
+	var oldest: Unit = null
+	for unit in soldiers:
+		if unit.state == Unit.State.RETIRING:
+			retiring += 1
+		elif unit.state == Unit.State.FIGHTING and unit.gift_timer <= 0.0 and unit.evolve_timer <= 0.0 \
+				and shield_ticks_left(unit) == 0 and time - unit.fighting_since >= Config.MIN_DUTY_TIME \
+				and (oldest == null or unit.fighting_since < oldest.fighting_since):
+			oldest = unit
+	if oldest == null or retiring >= mini(waiting, Config.MAX_RETIRING):
+		return
+	_release_target(oldest)
+	oldest.state = Unit.State.RETIRING
+	oldest.shield_likes = 0
+	_emit("retire", {"unit": oldest, "user_id": oldest.user_id, "name": oldest.display_name})
+
+
+func _deploy_returning(entry: Dictionary) -> void:
+	var side := 1.0 if _next_id % 2 == 0 else -1.0
+	var unit := _new_unit(Vector2(Config.HOME.x * side, Config.HOME.y), Config.SOLDIER_HP)
+	unit.user_id = entry.user_id
+	unit.display_name = entry.name
+	unit.gift_look = entry.gift_look
+	unit.state = Unit.State.DEPLOYING
+	_set_tier(unit, tier_of(unit.user_id))
+	_user_units[unit.user_id] = unit
+	soldiers.append(unit)
+	_emit("returned", {"name": unit.display_name})
+
+
+func _walk_home(unit: Unit, dt: float) -> bool:
+	if not unit.past_gate:
+		unit.past_gate = _move(unit, Config.GATE + Vector2(0.0, -0.8), Config.RETIRE_SPEED, dt)
+		return false
+	var side := 1.0 if unit.id % 2 == 0 else -1.0
+	return _move(unit, Vector2(Config.HOME.x * side, Config.HOME.y), Config.RETIRE_SPEED, dt)
+
+
+func _finish_retiring(unit: Unit) -> void:
+	soldiers.erase(unit)
+	_user_units.erase(unit.user_id)
+	if blocked_users.has(unit.user_id):
+		return
+	resting[unit.user_id] = {"name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0}
+	if unit.wants_back:
+		_return_to_fight(unit.user_id, false)
+
+
 func _update_customers(dt: float) -> void:
 	var used := {}
 	for unit in customers:
@@ -381,6 +601,7 @@ func _update_customers(dt: float) -> void:
 						unit.slot = slot
 						break
 				used[unit.slot] = true
+				_served_returning = false
 				room -= 1
 				unit.state = Unit.State.ORDERING
 				unit.timer = Config.ORDER_TIME
@@ -406,10 +627,13 @@ func _update_customers(dt: float) -> void:
 		unit.state = Unit.State.MUTATING
 		unit.timer = Config.MUTATE_TIME
 		soldiers.append(unit)
-		_emit("mutate", {"unit": unit, "pos": unit.pos})
+		_profile(unit.user_id, unit.display_name).bowls += 1
+		_set_tier(unit, tier_of(unit.user_id))
+		_emit("mutate", {"unit": unit, "pos": unit.pos, "name": unit.display_name, "user_id": unit.user_id, "tier": unit.tier})
 
 
 func _update_soldiers(dt: float) -> void:
+	var home: Array[Unit] = []
 	for unit in soldiers:
 		match unit.state:
 			Unit.State.MUTATING:
@@ -423,10 +647,20 @@ func _update_soldiers(dt: float) -> void:
 				var goal := via if unit.pos.y > via.y + 0.1 else Config.GATE + Vector2(0.0, -0.8)
 				if _move(unit, goal, Config.SOLDIER_SPEED, dt) and goal != via:
 					unit.state = Unit.State.FIGHTING
+					unit.fighting_since = time
 			Unit.State.FIGHTING:
 				_fight(unit, dt)
+			Unit.State.RETIRING:
+				if _walk_home(unit, dt):
+					home.append(unit)
+	for unit in home:
+		_finish_retiring(unit)
 	_separate(soldiers, dt)
 	_separate(zombies, dt)
+	# Barisan tidak pernah melewati batas kejar, supaya tidak hilang di balik panel atas.
+	for unit in soldiers:
+		if unit.state == Unit.State.FIGHTING:
+			unit.pos.y = maxf(unit.pos.y, Config.CHASE_LIMIT_Y)
 
 
 ## Mendorong unit yang terlalu rapat supaya karakter dan namanya tetap terbaca.
@@ -480,16 +714,25 @@ func _fight(unit: Unit, dt: float) -> void:
 		_move(unit, target.pos + Vector2(cos(angle), sin(angle)) * (0.9 + target.radius), Config.SOLDIER_SPEED, dt)
 	elif unit.attack_timer <= 0.0:
 		unit.attack_timer = Config.ATTACK_INTERVAL
-		var dealt := _damage(target, Config.SOLDIER_DAMAGE)
+		var dealt := _damage(target, Config.TIERS[unit.tier - 1].damage)
 		if dealt > 0:
+			_wave_fighters[unit.user_id] = true
+			if target.is_troll:
+				target.hit_by[unit.user_id] = true
 			_emit("hit", {"unit": unit, "target": target, "pos": target.pos, "amount": dealt})
+
+
+## Batas kejar menahan prajurit agar tidak lari ke gerbang zombie. Zombie yang sudah menggigit
+## tetap boleh diserang walau berdiri sedikit di luar batas itu.
+func _in_reach(zombie: Unit) -> bool:
+	return zombie.hp > 0 and (zombie.pos.y >= Config.CHASE_LIMIT_Y or zombie.target != null)
 
 
 func _pick_target(unit: Unit) -> Unit:
 	var best: Unit = null
 	var best_score := INF
 	for zombie in zombies:
-		if zombie.hp <= 0 or zombie.pos.y < Config.CHASE_LIMIT_Y:
+		if not _in_reach(zombie):
 			continue
 		var score := unit.pos.distance_to(zombie.pos) + zombie.attackers * (0.5 if zombie.is_troll else 2.5)
 		if score < best_score:
@@ -591,7 +834,10 @@ func _remove_dead() -> void:
 			# Putuskan rujukan silang agar objeknya dibebaskan.
 			zombies[i].target = null
 			_emit("zombie_down", {"pos": zombies[i].pos, "troll": zombies[i].is_troll})
+			var troll_fighters := zombies[i].hit_by
 			zombies.remove_at(i)
+			for user_id in troll_fighters:
+				_award(user_id, Config.XP_TROLL)
 	for i in range(soldiers.size() - 1, -1, -1):
 		var soldier := soldiers[i]
 		if soldier.hp <= 0:
@@ -636,7 +882,7 @@ func _update_throws() -> void:
 func _front_zombie() -> Unit:
 	var best: Unit = null
 	for zombie in zombies:
-		if zombie.hp > 0 and zombie.pos.y >= Config.CHASE_LIMIT_Y and (best == null or zombie.pos.y > best.pos.y):
+		if _in_reach(zombie) and (best == null or zombie.pos.y > best.pos.y):
 			best = zombie
 	return best
 
@@ -674,6 +920,7 @@ func _apply_throw(packet: int, target: Unit) -> int:
 # --- Tembok, gelombang, runtuh ---------------------------------------------
 
 func _hit_wall(amount: int) -> void:
+	_wave_wall_loss += mini(amount, wall_hp)
 	wall_hp = maxi(0, wall_hp - amount)
 	_wall_quiet = 0.0
 	_regen_timer = 0.0
@@ -701,7 +948,13 @@ func _check_wave_end() -> void:
 		return
 	like_engine.end_wave()
 	best_wave = maxi(best_wave, wave_number)
-	_emit("wave_won", {"wave": wave_number})
+	var step := difficulty.record_win((time - _wave_started) / _wave_time_budget, float(_wave_wall_loss) / Config.WALL_HP)
+	_emit("wave_won", {"wave": wave_number, "harder": step > 0})
+	for user_id in _wave_fighters:
+		if profiles.has(user_id):
+			profiles[user_id].waves += 1
+		_award(user_id, Config.XP_FIGHT + Config.XP_WIN)
+	_wave_fighters.clear()
 	wave_number += 1
 	_set_phase(Phase.NORMAL)
 
@@ -718,14 +971,25 @@ func _collapse() -> void:
 		soldier.target = null
 		_user_units.erase(soldier.user_id)
 	soldiers.clear()
+	for user_id in _wave_fighters:
+		_award(user_id, Config.XP_FIGHT)
+	_wave_fighters.clear()
+	difficulty.reset()
 	# Pelanggan yang belum bertempur kembali ke depan antrean, urutannya tetap.
-	var returning: Array[Dictionary] = []
+	var back_to_queue: Array[Dictionary] = []
 	for unit in customers:
 		_user_units.erase(unit.user_id)
+		if blocked_users.has(unit.user_id):
+			continue
 		_pending_users[unit.user_id] = true
-		returning.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0})
+		back_to_queue.append({"user_id": unit.user_id, "name": unit.display_name, "gift_look": unit.gift_look or unit.gift_timer > 0.0})
 	customers.clear()
-	pending = returning + pending
+	# Yang menunggu maju ikut antre; semua orang mulai lagi dari pesan bakso.
+	for entry in returning:
+		_pending_users[entry.user_id] = true
+	pending = back_to_queue + pending + returning
+	returning = []
+	resting.clear()
 	_cooldowns.clear()
 	_shield_ready.clear()
 	_set_phase(Phase.COLLAPSED)

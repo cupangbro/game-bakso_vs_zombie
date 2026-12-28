@@ -1,11 +1,13 @@
 extends SceneTree
-## Uji aturan P0 tanpa tampilan:
+## Uji aturan tanpa tampilan:
 ## godot --headless --path game --script res://tests/run_tests.gd
 
 const Config := preload("res://core/config.gd")
+const Difficulty := preload("res://core/difficulty.gd")
 const GameSim := preload("res://core/game_sim.gd")
 const LikeEngine := preload("res://core/like_engine.gd")
 const NameFilter := preload("res://core/name_filter.gd")
+const Narrator := preload("res://core/narrator.gd")
 const Simulator := preload("res://adapters/simulator.gd")
 const Unit := preload("res://core/unit.gd")
 
@@ -507,3 +509,391 @@ func test_collapse_and_new_session_clear_shield() -> void:
 	equal([fresh_pair[0].shield_likes, fresh.shield_cooldown_ticks("sim-user-1")], [0, 0], "sesi baru")
 	fresh.submit_event(fresh_source.like(fresh_source.viewer(1), 20))
 	equal(fresh.shield_ticks_left(fresh_pair[0]), 30, "sesi baru langsung bisa")
+
+
+func test_comments_are_filtered() -> void:
+	for text in Simulator.COMMENTS:
+		check(NameFilter.clean_comment(text) != "", "komentar biasa ditolak: %s" % text)
+	for text in Simulator.BAD_COMMENTS:
+		equal(NameFilter.clean_comment(text), "", "komentar kotor")
+	for text in ["s l o t gacor", "J.U.D.I online", "4njing", "aaanjiiing", "wa 0812", "lihat www situs", "@akun_lain",
+			"http situs", "a".repeat(81), "", "  ", "\u202e", "???", "0812-3456"]:
+		equal(NameFilter.clean_comment(text), "", "harus ditolak: %s" % text)
+	for text in ["ayo maju di depan", "kasur dan asuransi", "zombie mati semua", "aku dari Bekasi", "level 12 keren"]:
+		equal(NameFilter.clean_comment(text), text, "komentar wajar")
+	equal(NameFilter.clean_comment("mantap 🔥🔥 <b>pak</b>"), "", "tanda miring ditolak")
+	equal(NameFilter.clean_comment("mantap 🔥 pak"), "mantap pak", "emoji dilepas")
+	for person_name in Simulator.NAMES:
+		equal(NameFilter.clean(person_name, "u"), person_name, "nama sintetis")
+
+
+func test_comment_event_does_not_join() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	equal(sim.submit_event(source.chat(source.new_viewer(), "semangat!")), "ignored", "komentar biasa")
+	equal([sim.fx.size(), sim.fx[0].type, sim.fx[0].text], [1, "comment", "semangat!"], "komentar diteruskan")
+	sim.fx.clear()
+	sim.submit_event(source.chat(source.viewer(1), "main judi yuk"))
+	equal(sim.fx.size(), 0, "komentar kotor tidak diteruskan")
+	equal(sim.pending.size(), 0, "tidak masuk antrean")
+
+
+func test_tiers_open_with_free_xp() -> void:
+	var sim := GameSim.new()
+	var soldier := sim.add_test_soldier("a", "Akbar", Vector2(0, -3))
+	for case in [[0, 1], [29, 1], [30, 2], [79, 2], [80, 3], [5000, 3]]:
+		sim.profiles["a"].xp = case[0]
+		equal(sim.tier_of("a"), case[1], "tingkat pada %d XP" % case[0])
+	equal(sim.tier_of("belum_ada"), 1, "pemain baru")
+	sim.profiles["a"].xp = 20
+	soldier.hp = 60
+	sim._award("a", 10)
+	equal([soldier.tier, soldier.max_hp, soldier.hp], [2, 140, 100], "naik tingkat tanpa sembuh penuh")
+	sim.profiles["a"].xp = 80
+	sim._award("a", 0)
+	equal([soldier.tier, soldier.max_hp, soldier.hp], [3, 180, 140], "Berserker")
+
+
+func test_tier_damage() -> void:
+	for tier in [1, 2, 3]:
+		var sim := GameSim.new()
+		sim.waves_enabled = false
+		sim.add_test_soldier("a", "Akbar", Vector2(0, -3), tier)
+		var zombie := sim.add_zombie(Vector2(0, -4))
+		sim.tick()
+		equal(zombie.max_hp - zombie.hp, [10, 14, 18][tier - 1], "satu pukulan tingkat %d" % tier)
+
+
+func test_xp_only_for_fighters() -> void:
+	var sim := GameSim.new()
+	sim.add_test_soldier("petarung", "Akbar", Vector2(0, -3))
+	sim._profile("penonton", "Sari")
+	sim.start_wave_now()
+	sim.wave_to_spawn = 0
+	sim.add_zombie(Vector2(0, -4)).hp = 10
+	run(sim, 1)
+	equal(sim.phase, GameSim.Phase.NORMAL, "gelombang selesai")
+	equal([sim.profiles["petarung"].xp, sim.profiles["petarung"].waves], [20, 1], "ikut bertempur dan menang")
+	equal(sim.profiles["penonton"].xp, 0, "tidak ikut bertempur")
+
+
+func test_troll_xp_and_collapse_keep_progress() -> void:
+	var sim := GameSim.new()
+	sim.add_test_soldier("a", "Akbar", Vector2(0, -3))
+	sim.start_wave_now()
+	var troll := sim.add_troll()
+	troll.pos = Vector2(0, -4)
+	troll.hp = 10
+	run(sim, 0.5)
+	equal(sim.profiles["a"].xp, 20, "ikut mengalahkan troll")
+	sim.break_wall()
+	sim.tick()
+	equal(sim.phase, GameSim.Phase.COLLAPSED, "runtuh")
+	equal(sim.profiles["a"].xp, 30, "ikut bertempur walau kalah")
+	equal(sim.tier_of("a"), 2, "tingkat tidak hilang saat runtuh")
+
+
+func test_reordered_soldier_uses_unlocked_tier() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	var source := Simulator.new()
+	var person := source.new_viewer()
+	sim._profile(person.user_id, person.name).xp = 80
+	sim.submit_event(source.chat(person))
+	run(sim, 25)
+	equal([sim.soldiers[0].tier, sim.soldiers[0].hp], [3, 180], "langsung Berserker")
+	equal(sim.profiles[person.user_id].bowls, 1, "jumlah mangkuk")
+
+
+func test_gift_never_changes_tier_or_xp() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var person := source.new_viewer()
+	var soldier := sim.add_test_soldier(person.user_id, person.name, Vector2(0, -3))
+	for i in 5:
+		sim.submit_event(source.gift(person))
+		run(sim, 2)
+	equal([soldier.tier, soldier.max_hp, sim.profiles[person.user_id].xp, sim.difficulty.percent], [1, 100, 0, 100], "gift hanya visual")
+	check(soldier.gift_look, "tampilan berubah")
+
+
+func test_difficulty_steps() -> void:
+	var difficulty := Difficulty.new()
+	equal(difficulty.record_win(0.39, 0.09), 20, "menang mudah")
+	difficulty.reset()
+	equal(difficulty.record_win(0.39, 0.1), 10, "tembok rusak 10%")
+	difficulty.reset()
+	equal(difficulty.record_win(0.71, 0.0), 0, "menang lambat")
+	equal(difficulty.record_win(5.0, 0.99), 0, "menang susah tidak menurunkan")
+	equal(difficulty.percent, 100, "tetap")
+	difficulty.reset()
+	for i in 20:
+		difficulty.record_win(0.1, 0.0)
+	equal(difficulty.percent, Config.DIFFICULTY_MAX_PERCENT, "batas atas")
+	# Rata-rata tiga gelombang: satu gelombang mudah tidak langsung menaikkan setelah dua yang susah.
+	difficulty.reset()
+	difficulty.record_win(1.0, 0.5)
+	difficulty.record_win(1.0, 0.5)
+	equal(difficulty.record_win(0.1, 0.0), 0, "rata-rata")
+
+
+func test_difficulty_changes_next_wave_only() -> void:
+	var sim := GameSim.new()
+	sim.start_wave_now()
+	sim.difficulty.percent = 150
+	equal(sim.wave_size, 10, "gelombang berjalan tidak berubah")
+	sim._set_phase(GameSim.Phase.NORMAL)
+	sim.wave_number = 4
+	sim._start_wave()
+	equal([sim.wave_size, sim.trolls_to_spawn], [36, 1], "gelombang berikutnya")
+	equal(sim.add_zombie(Vector2.ZERO).max_hp, 100, "HP zombie tetap")
+
+
+func test_difficulty_survives_viewer_loss_until_collapse() -> void:
+	var sim := GameSim.new(3)
+	var source := Simulator.new()
+	join(sim, source, 20)
+	run(sim, 90)
+	var reached := sim.difficulty.percent
+	check(reached > 100, "naik setelah menang mudah")
+	# Tidak ada komentar atau like lagi.
+	while sim.phase != GameSim.Phase.COLLAPSED and sim.time < 1200.0:
+		check(sim.difficulty.percent >= reached, "tidak turun saat penonton pergi")
+		reached = sim.difficulty.percent
+		sim.tick()
+	equal(sim.phase, GameSim.Phase.COLLAPSED, "akhirnya runtuh")
+	equal(sim.difficulty.percent, 100, "kembali ke awal setelah runtuh")
+
+
+func test_host_stop_and_gift_toggle() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var person := source.new_viewer()
+	sim.accepting = false
+	var like := source.like(person, 20)
+	equal(sim.submit_event(like), "closed", "siaran dihentikan")
+	equal(sim.like_engine.accepted_likes, 0, "like tidak dihitung")
+	sim.accepting = true
+	equal(sim.submit_event(like), "accepted", "dibuka lagi")
+	sim.gift_enabled = false
+	equal(sim.submit_event(source.gift(person)), "ignored", "GIFT_OFF")
+	equal(sim.pending.size(), 0, "gift tidak memasukkan ke antrean")
+
+
+func test_host_block() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	var active := source.new_viewer()
+	var waiting := source.new_viewer()
+	var soldier := sim.add_test_soldier(active.user_id, active.name, Vector2(0, -3))
+	sim.submit_event(source.chat(waiting))
+	sim.block_user(active.user_id)
+	sim.block_user(waiting.user_id)
+	equal(soldier.display_name, NameFilter.neutral(active.user_id), "nama prajurit diganti")
+	equal(sim.pending.size(), 0, "keluar dari antrean")
+	equal(sim.submit_event(source.like(active, 20)), "blocked", "like ditolak")
+	equal(sim.submit_event(source.chat(waiting)), "blocked", "pesanan ditolak")
+	sim.unblock_user(waiting.user_id)
+	equal(sim.submit_event(source.chat(waiting)), "accepted", "blokir dibuka")
+
+
+## Menjalankan narator sampai ada kalimat atau waktu habis.
+func _next_line(narrator: Narrator, seconds: float) -> String:
+	for i in roundi(seconds / 0.1):
+		var line := narrator.advance(0.1, false)
+		if line != "":
+			return line
+	return ""
+
+
+func test_narrator_priority_and_groups() -> void:
+	var narrator := Narrator.new()
+	narrator.comment("c", "Budi", "semangat")
+	narrator.order("a", "Akbar")
+	narrator.gift("g", "Sari")
+	narrator.alert("Tembok kritis!")
+	equal(_next_line(narrator, 1), "Tembok kritis!", "peringatan lebih dulu")
+	equal(_next_line(narrator, 1), "Terima kasih, Kak Sari!", "lalu gift")
+	equal(_next_line(narrator, 1), "Akbar, satu bakso siap disajikan!", "lalu pesanan")
+	equal(_next_line(narrator, 4), "", "jeda kalimat rutin")
+	equal(_next_line(narrator, 3), "Budi bilang, semangat", "komentar")
+	narrator = Narrator.new()
+	for i in 200:
+		narrator.order("u%d" % i, "Nama%d" % i)
+	equal(_next_line(narrator, 1), "Nama0, Nama1, dan 198 teman lain pesan bakso!", "pesanan digabung")
+	equal(narrator.waiting(), 0, "antrean kosong")
+
+
+func test_narrator_limits() -> void:
+	var narrator := Narrator.new()
+	for i in 50:
+		narrator.comment("u%d" % i, "Nama", "halo")
+	check(narrator.waiting() <= Config.NARRATOR_QUEUE, "antrean dibatasi")
+	narrator.alert("Penting")
+	equal(_next_line(narrator, 1), "Penting", "peringatan tetap masuk saat penuh")
+	narrator = Narrator.new()
+	narrator.comment("a", "Akbar", "satu")
+	_next_line(narrator, 1)
+	narrator.comment("a", "Akbar", "dua")
+	equal(narrator.waiting(), 0, "satu kalimat per orang dalam 30 detik")
+	narrator.gift("g", "Sari")
+	narrator.gift("g", "Sari")
+	equal(narrator.waiting(), 1, "ucapan gift tidak digandakan")
+	narrator = Narrator.new()
+	narrator.alert("Basi")
+	equal(narrator.advance(Config.NARRATOR_ALERT_AGE + 0.1, false), "", "kalimat basi dibuang")
+	narrator.alert("Tunggu")
+	equal(narrator.advance(0.1, true), "", "tidak menyela")
+
+
+func test_narrator_mute_and_forget() -> void:
+	var narrator := Narrator.new()
+	narrator.order("a", "Akbar")
+	narrator.comment("b", "Sari", "halo")
+	narrator.forget("a")
+	narrator.forget("b")
+	equal(_next_line(narrator, 8), "", "penonton terblokir tidak disebut")
+	narrator.mute(true)
+	narrator.alert("Bahaya")
+	narrator.order("a", "Akbar")
+	narrator.mute(false)
+	equal(_next_line(narrator, 8), "", "tidak ada kalimat tertinggal dari saat bisu")
+	narrator.read_comments = false
+	narrator.comment("c", "Budi", "halo")
+	equal(narrator.waiting(), 0, "komentar dimatikan")
+
+
+## Kerumunan mendorong prajurit ke depan batas kejar; zombie yang menggigit di sana dulu kebal.
+func test_biting_zombie_can_always_be_hit() -> void:
+	var sim := GameSim.new()
+	sim.waves_enabled = false
+	sim.add_test_soldier("a", "Akbar", Vector2(0, Config.CHASE_LIMIT_Y + 0.6))
+	var zombie := sim.add_zombie(Vector2(0, Config.CHASE_LIMIT_Y - 0.5))
+	run(sim, 1)
+	check(zombie.hp < zombie.max_hp, "zombie yang menggigit harus bisa dipukul")
+	for case in [[60, 2], [60, 3], [100, 2], [100, 3]]:
+		sim = GameSim.new(case[1])
+		join(sim, Simulator.new(), case[0])
+		var front := 0.0
+		while sim.time < 90.0:
+			sim.tick()
+			for soldier in sim.soldiers:
+				front = minf(front, soldier.pos.y)
+		check(front >= Config.CHASE_LIMIT_Y, "barisan maju sampai %.1f" % front)
+		check(sim.wave_number > 1, "gelombang 1 macet dengan %d penonton" % case[0])
+
+
+## Lapangan penuh dengan prajurit yang sudah lama bertempur.
+func _full_field(sim: GameSim) -> void:
+	sim.waves_enabled = false
+	for i in Config.MAX_SOLDIERS:
+		sim.add_test_soldier("lama%d" % i, "Lama%d" % i, Vector2(-4.5 + i % 10, -1.5 - i / 10 * 0.4)).fighting_since = -100.0 - i
+
+
+func test_rotation_only_when_full_and_waiting() -> void:
+	var sim := GameSim.new()
+	_full_field(sim)
+	run(sim, 60)
+	equal([sim.soldiers.size(), sim.resting.size()], [100, 0], "penuh tetapi tidak ada yang antre")
+	sim = GameSim.new()
+	sim.waves_enabled = false
+	sim.add_test_soldier("a", "Akbar", Vector2(0, -3)).fighting_since = -100.0
+	join(sim, Simulator.new(), 10)
+	run(sim, 60)
+	equal(sim.resting.size(), 0, "masih ada tempat")
+	sim = GameSim.new()
+	_full_field(sim)
+	for soldier in sim.soldiers:
+		soldier.fighting_since = 0.0
+	join(sim, Simulator.new(), 5)
+	run(sim, Config.MIN_DUTY_TIME - 1.0)
+	equal(sim.resting.size(), 0, "belum cukup lama bertempur")
+
+
+func test_rotation_replaces_longest_fighter() -> void:
+	var sim := GameSim.new()
+	_full_field(sim)
+	join(sim, Simulator.new(), 3)
+	for i in 400:
+		sim.tick()
+		check(sim.soldiers.size() <= Config.MAX_SOLDIERS, "batas prajurit")
+	var rested := sim.resting.keys()
+	rested.sort() # urutan sampai di rumah bergantung jaraknya
+	equal(rested, ["lama97", "lama98", "lama99"], "tiga yang paling lama")
+	equal(sim.soldiers.size(), 100, "tetap penuh")
+	check(sim._user_units.has("sim-user-3"), "pelanggan baru masuk")
+
+
+func test_attack_command_returns_resting_soldier() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	sim.waves_enabled = false
+	var person := source.new_viewer()
+	sim._profile(person.user_id, person.name).xp = 30
+	equal(sim.submit_event(source.chat(source.new_viewer(), "serang")), "no_soldier", "belum pernah ikut")
+	equal(sim.submit_event(source.chat(source.viewer(2), "serang trollnya!")), "ignored", "kalimat biasa jadi komentar")
+	equal(sim.fx[-1].type, "comment", "komentar diteruskan")
+	sim.resting[person.user_id] = {"name": person.name, "gift_look": true}
+	equal(sim.submit_event(source.chat(person, "Serang!")), "accepted", "maju lagi")
+	equal(sim.submit_event(source.chat(person, "serang")), "active", "tidak dobel")
+	equal(sim.submit_event(source.chat(person)), "active", "tidak bisa sekaligus antre")
+	run(sim, 10)
+	equal([sim.soldiers.size(), sim.resting.size(), sim.customers.size()], [1, 0, 0], "langsung ke lapangan")
+	var soldier := sim.soldiers[0]
+	equal([soldier.state, soldier.tier, soldier.hp, soldier.gift_look], [Unit.State.FIGHTING, 2, 140, true], "tingkat dan tampilan tetap")
+	equal(sim.submit_event(source.chat(person, "serang")), "active", "sedang bertempur")
+
+
+func test_attack_while_walking_home() -> void:
+	var sim := GameSim.new()
+	var source := Simulator.new()
+	_full_field(sim)
+	var person := source.new_viewer()
+	var soldier := sim.soldiers[0]
+	sim._user_units.erase(soldier.user_id)
+	soldier.user_id = person.user_id
+	sim._user_units[person.user_id] = soldier
+	soldier.state = Unit.State.RETIRING
+	equal(sim.submit_event(source.chat(person, "serang")), "accepted", "sedang pulang")
+	equal(sim.submit_event(source.chat(person, "serang")), "active", "cukup sekali")
+	run(sim, 10)
+	equal(sim.soldiers.filter(func(unit: Unit) -> bool: return unit.user_id == person.user_id).size(), 1, "satu avatar")
+
+
+func test_newcomers_and_returning_take_turns() -> void:
+	var sim := GameSim.new()
+	_full_field(sim)
+	join(sim, Simulator.new(), 60)
+	for i in 60:
+		sim.returning.append({"user_id": "kembali%d" % i, "name": "K", "gift_look": false})
+	run(sim, 60)
+	var newcomers := 0
+	var back := 0
+	for soldier in sim.soldiers:
+		newcomers += 1 if soldier.user_id.begins_with("sim-user") else 0
+		back += 1 if soldier.user_id.begins_with("kembali") else 0
+	check(newcomers >= 10 and back >= 10, "baru %d, kembali %d" % [newcomers, back])
+	check(absi(newcomers - back) <= 12, "seimbang: baru %d, kembali %d" % [newcomers, back])
+
+
+func test_resting_after_collapse_and_block() -> void:
+	var sim := GameSim.new()
+	sim.resting["a"] = {"name": "Akbar", "gift_look": false}
+	sim.returning.append({"user_id": "b", "name": "Budi", "gift_look": false})
+	sim.block_user("a")
+	equal(sim.resting.size(), 0, "yang diblokir hilang dari daftar")
+	sim.resting["c"] = {"name": "Citra", "gift_look": false}
+	sim._collapse()
+	equal([sim.resting.size(), sim.returning.size(), sim.pending.size()], [0, 0, 1], "mulai lagi dari antrean")
+	var source := Simulator.new()
+	run_until(sim, GameSim.Phase.NORMAL, 200)
+	run(sim, 5)
+	equal(sim._user_units.has("b"), true, "yang menunggu maju tetap dilayani")
+
+
+func test_narrator_rest_reminder_is_rare() -> void:
+	var narrator := Narrator.new()
+	for i in 20:
+		narrator.rest("u%d" % i, "Nama")
+	equal(narrator.waiting(), 1, "satu pengingat")
+	check("serang" in _next_line(narrator, 1), "menyebut perintah serang")
