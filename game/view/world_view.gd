@@ -53,6 +53,7 @@ func setup(game: GameSim) -> void:
 func _build_meshes() -> void:
 	for i in 4:
 		_meshes["customer%d" % i] = Models.customer(i)
+		_meshes["eating%d" % i] = Models.customer(i, true)
 		_meshes["item%d" % i] = Models.thrown_item(i)
 	_meshes["soldier"] = Models.soldier(false)
 	_meshes["soldier_gold"] = Models.soldier(true)
@@ -244,7 +245,7 @@ func _update_unit(unit: Unit, alpha: float, delta: float) -> void:
 	if unit.is_soldier():
 		key = "soldier_gold" if unit.gift_look else "soldier"
 	elif not unit.is_zombie:
-		key = "customer%d" % (unit.id % 4)
+		key = ("eating%d" if unit.state == Unit.State.EATING else "customer%d") % (unit.id % 4)
 	node.mesh = _meshes[key]
 	node.position = unit_world_position(unit, alpha)
 	var moved := unit.pos - unit.prev_pos

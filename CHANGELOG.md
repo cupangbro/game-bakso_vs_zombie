@@ -3,6 +3,7 @@
 ## Karakter mengikuti konsep A — 28 Desember 2026
 - Ganti model sementara Pak Bakso, gerobak, Brontol dan Jebrag mengikuti gambar di `docs/concepts/`. Grumblok mendapat lumut, mahkota batu dan ikat pinggang dari konsepnya.
 - Duo Kakek menghadap penonton saat santai dan berbalik ke arah zombie sebelum barang dilempar. Sandal dan baskom yang dilempar memakai warna konsep.
+- Ganti model pelanggan (empat variasi), prajurit dan zombie Cungkring mengikuti uraian GDD §18. Gambar konsepnya belum ada, jadi bentuknya masih usulan.
 - Aturan permainan tidak berubah.
 
 ## Perisai personal di simulator — 27 Desember 2026
