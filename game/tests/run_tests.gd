@@ -645,7 +645,7 @@ func test_difficulty_changes_next_wave_only() -> void:
 	sim._set_phase(GameSim.Phase.NORMAL)
 	sim.wave_number = 4
 	sim._start_wave()
-	equal([sim.wave_size, sim.trolls_to_spawn], [90, 1], "gelombang berikutnya")
+	equal([sim.wave_size, sim.trolls_to_spawn], [36, 1], "gelombang berikutnya")
 	equal(sim.add_zombie(Vector2.ZERO).max_hp, 100, "HP zombie tetap")
 
 

@@ -18,6 +18,10 @@ const BLOCKED_WORDS: Array[String] = [
 const LOOKALIKES := {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"}
 
 
+static var _blocked_words := {}
+static var _blocked_parts: RegEx
+
+
 static func clean(raw: String, user_id: String) -> String:
 	var result := _visible(raw).strip_edges()
 	var compact := result.to_lower().replace(" ", "").replace(".", "").replace("_", "").replace("-", "")
@@ -108,13 +112,22 @@ static func _has_blocked(text: String) -> bool:
 			joined.append_array([single, word])
 			single = ""
 	joined.append(single)
+	if _blocked_words.is_empty():
+		_prepare()
 	for word in joined:
 		var squeezed := _squeeze(word)
-		if BLOCKED_WORDS.any(func(blocked: String) -> bool: return _squeeze(blocked) == squeezed):
-			return true
-		if BLOCKED.any(func(blocked: String) -> bool: return squeezed.contains(_squeeze(blocked))):
+		if _blocked_words.has(squeezed) or _blocked_parts.search(squeezed) != null:
 			return true
 	return false
+
+
+static func _prepare() -> void:
+	var parts: Array[String] = []
+	for blocked in BLOCKED:
+		parts.append(_squeeze(blocked))
+	_blocked_parts = RegEx.create_from_string("|".join(parts))
+	for blocked in BLOCKED_WORDS:
+		_blocked_words[_squeeze(blocked)] = true
 
 
 static func _squeeze(word: String) -> String:

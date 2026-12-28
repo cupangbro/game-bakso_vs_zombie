@@ -71,6 +71,7 @@ var _cooldowns := {}
 ## ID pemain -> tick saat perisai boleh diisi lagi. Tetap berjalan setelah avatar gugur.
 var _shield_ready := {}
 var _wave_fighters := {}
+var _names := {}
 var _served_returning := false
 var _wave_time_budget := 0.0
 var _wave_started := 0.0
@@ -103,7 +104,6 @@ func submit_event(event: Dictionary) -> String:
 	if blocked_users.has(user_id):
 		return "blocked"
 	_remember_event(event_id)
-	var safe_name := NameFilter.clean(str(event.get("name", "")), user_id)
 	match type:
 		"like":
 			like_engine.add_likes(raw_count)
@@ -111,7 +111,8 @@ func submit_event(event: Dictionary) -> String:
 			_charge_shield(user_id, raw_count)
 			return "accepted"
 		"gift":
-			return _on_gift(user_id, safe_name) if gift_enabled else "ignored"
+			return _on_gift(user_id, _safe_name(event, user_id)) if gift_enabled else "ignored"
+	var safe_name := _safe_name(event, user_id)
 	var text := str(event.get("text", ""))
 	var words := text.strip_edges().to_lower().rstrip("!. ").split(" ", false)
 	if not words.is_empty() and words[0] == "serang":
@@ -124,6 +125,19 @@ func submit_event(event: Dictionary) -> String:
 			_emit("comment", {"user_id": user_id, "name": safe_name, "text": safe_text})
 		return "ignored"
 	return _join(user_id, safe_name, false)
+
+
+## Saringan nama cukup mahal saat 1.000 event per detik, jadi hasilnya diingat per pemain.
+func _safe_name(event: Dictionary, user_id: String) -> String:
+	var raw := str(event.get("name", ""))
+	var known: Array = _names.get(user_id, [])
+	if not known.is_empty() and known[0] == raw:
+		return known[1]
+	if _names.size() >= Config.MAX_CACHED_NAMES:
+		_names.clear()
+	var safe := NameFilter.clean(raw, user_id)
+	_names[user_id] = [raw, safe]
+	return safe
 
 
 func _remember_event(event_id: String) -> void:

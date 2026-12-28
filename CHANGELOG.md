@@ -11,6 +11,9 @@
 - Tambah skenario `10k` untuk melihat 10.000 penonton tiruan.
 - Perbaiki gelombang yang macet: zombie yang menggigit di luar batas kejar kini bisa diserang prajurit dan Duo Kakek.
 - Atas keputusan Rian: saat lapangan penuh, prajurit terlama istirahat dan digantikan yang antre. Penontonnya diberi tahu untuk mengetik "serang" agar maju lagi.
+- Rapikan layar saat ramai: nama digilir, pemberitahuan "serang" memakai kotak kuning, dan panel bawah pindah ke dalam area yang tidak tertutup antarmuka TikTok.
+- Gelombang berat mulai dari 24 zombie (sebelumnya 60) supaya 10 sampai 20 penonton punya peluang menang.
+- Percepat penyaringan nama saat ribuan event masuk.
 - Angka P1 masih usulan dan menunggu playtest Rian.
 
 ## Karakter mengikuti konsep A — 28 Desember 2026

@@ -76,9 +76,9 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 - Komentar dibacakan secara bawaan di simulator. Untuk LIVE, sebaiknya mulai dari mati.
 
 - Cadangan like disimpan ke gelombang berikutnya dan tidak diubah menjadi perbaikan tembok.
-- Damage zombie ke prajurit 5 per detik. Isi gelombang 10, 14, 10, lalu 60 zombie.
+- Damage zombie ke prajurit 5 per detik. Isi gelombang 10, 14, 10, lalu 24 zombie, sebelum dikali kesulitan otomatis. Gelombang berat dulu 60 zombie; dikecilkan karena 10 sampai 20 penonton selalu langsung kalah.
 - Giant Troll muncul satu di gelombang 3 (medium) dan satu di gelombang 4 (berat). HP 1.500 dan damage tembok 20 per detik berasal dari GDD. Hantamannya setiap 3 detik mengurangi 20 HP semua prajurit di sekitarnya, setelah aba-aba 0,9 detik.
-- Jika gelombang berat dimenangkan, gelombang berikutnya bertambah 20 zombie dan satu troll sampai kampung runtuh.
+- Jika gelombang berat dimenangkan, gelombang berikutnya bertambah 12 zombie dan satu troll sampai kampung runtuh.
 - Gift hanya mengubah penampilan (`GIFT_VISUAL_ONLY`).
 - "Penonton turun" berarti tidak ada komentar dan like baru. Prajurit yang sudah ada tetap bertempur.
 - Satu lemparan kakek maksimal 50 damage dan totalnya maksimal 15% HP gelombang. Kelebihan satu lemparan mengenai zombie di sekitar sasaran. Untuk kembali ke angka lama, ubah `THROW_DAMAGE_CAP` ke 100 dan `WAVE_LIKE_PERCENT` ke 30.
@@ -92,5 +92,6 @@ GDD v0.4 belum menetapkan hal-hal ini. Nilainya hanya titik awal untuk playtest.
 - Model 3D disusun dari bentuk dasar mengikuti gambar di `docs/concepts/`. Prajurit, pelanggan dan zombie mengikuti uraian GDD §18 karena gambarnya belum ada. Rumah kampung juga belum punya gambar acuan. Tulang dan animasi lengkap belum ada. Suara dibuat dari rumus di `view/sfx.gd`. Tidak ada aset pihak ketiga.
 - Saringan nama dan komentar memakai daftar kata pendek. Kata baru, bahasa daerah dan sindiran bisa lolos, jadi host harus siap menekan bisu dan blokir.
 - Saat lapangan penuh (100 prajurit) dan ada yang menunggu, prajurit yang sudah bertempur minimal 45 detik pulang, mulai dari yang paling lama. Penontonnya mengetik "serang" untuk maju lagi tanpa makan dari awal, bergiliran dengan pelanggan baru. HP-nya kembali penuh dan tingkatnya tetap. Pemberitahuan tampil di layar dan dibacakan narator; balasan pribadi ke penonton butuh sambungan LIVE.
-- Kelompok 10 sampai 20 penonton biasanya kalah di gelombang 4 (berat) dan tidak pernah memenangkannya di laporan keseimbangan.
+- Laporan keseimbangan tanpa like: 5 penonton runtuh di gelombang 3, 10 sampai 20 di gelombang 5, 30 di gelombang 6, dan 60 di gelombang 11.
+- Saat ada lebih dari 36 prajurit, hanya sekitar 14 nama prajurit tampil sekaligus dan digilir setiap 4 detik.
 - Saat 30 lawan 30, sebagian nama disembunyikan agar tidak bertumpuk.

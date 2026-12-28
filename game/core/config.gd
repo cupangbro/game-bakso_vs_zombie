@@ -19,14 +19,14 @@ const SHIELD_TICKS := 30 # 3 detik
 const SHIELD_COOLDOWN_TICKS := 300 # 30 detik, dihitung sejak perisai aktif
 
 # Gelombang: tiga tetap, lalu gelombang berat yang membesar sampai kampung runtuh
-const WAVES: Array[int] = [10, 14, 10, 60]
+const WAVES: Array[int] = [10, 14, 10, 24]
 const TROLLS: Array[int] = [0, 0, 1, 1] # per gelombang; bertambah 1 setiap gelombang berat berikutnya
 const WAVE_LABELS: Array[String] = ["ringan", "ringan", "medium", "berat"]
-const HEAVY_WAVE_GROWTH := 20
+const HEAVY_WAVE_GROWTH := 12
 const FIRST_WAVE_DELAY := 20.0
 const WAVE_REST := 10.0
 const SPAWN_INTERVAL_NORMAL := 1.0
-const SPAWN_INTERVAL_HEAVY := 0.4
+const SPAWN_INTERVAL_HEAVY := 0.6
 
 # Kesulitan otomatis (GDD §8): jumlah zombie dikali persen ini, HP tiap zombie tetap.
 const DIFFICULTY_WINDOW := 3
@@ -40,6 +40,7 @@ const MAX_VISIBLE_CUSTOMERS := 30
 const MAX_PENDING := 500
 const MAX_ENTRIES_PER_SECOND := 5
 const MAX_REMEMBERED_EVENTS := 20000
+const MAX_CACHED_NAMES := 20000
 const MAX_COUNT_PER_EVENT := 1000000
 
 # Warung (GDD §7A): 5 pelanggan sekaligus, 5 detik per pelanggan
